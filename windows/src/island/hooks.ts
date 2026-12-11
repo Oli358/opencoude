@@ -396,15 +396,11 @@ function handleHook(island: Island, payload: HookPayload) {
   const isExternalAgent = validAgent !== null;
   const sessionId = payload.session_id ?? "";
 
-  /** Alerts force the island open; work events only reveal the compact island. */
+  /** The dot is this fork's notification surface: an alert only colours it. */
   const surface = (view: Parameters<Island["alert"]>[0], isAlert: boolean) => {
-    if (State.mode === "expanded") {
-      if (isAlert) island.setView(view);
-    } else if (isAlert) {
-      island.alert(view);
-    } else if (State.mode === "hidden") {
-      island.reveal();
-    }
+    // Already open: the alert takes over the card. Folded: only the dot changes.
+    if (isAlert && State.mode === "expanded") island.setView(view);
+    State.notify();
   };
 
   /** Ensure the agent pill exists (no-op for Claude Code). */
@@ -673,8 +669,8 @@ function handleHook(island: Island, payload: HookPayload) {
       if (requestId) void Bridge.approvalAck(requestId);
       State.updateTask(agentId, view);
       // Any agent's card (Claude Code, Codex, Copilot CLI, Muse Code) comes up
-      // the same way: beginApproval brought its pill to the front.
-      island.alert(view);
+      // the same way: beginApproval brought its pill to the front. The fork
+      // keeps the island folded and lets the dot pulse; a click opens the card.
       break;
     }
 

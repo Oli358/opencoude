@@ -562,6 +562,8 @@ export class Island {
     if (view !== "overview") closePlanCard();
     // Seeing the island acknowledges the green "finished" dot.
     this.finishedUntil = 0;
+    // A waiting permission/question keeps the card open once it is clicked.
+    this.fsm.pinned = State.isPinned || State.pendingApproval != null;
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
