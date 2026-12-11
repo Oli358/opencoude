@@ -187,19 +187,21 @@ async function main() {
   }
 
   // Monday recap: app start (greeting over), an agent starting work, waking up.
-  const checkRecap = () => void Recap.check(island);
+  // This fork rests on the dot: neither the recap nor "What's new" opens the
+  // island on its own. Alerts (permissions, questions) still do.
+  const AUTO_CARDS = false;
+  const checkRecap = () => { if (AUTO_CARDS) void Recap.check(island); };
   // What's new, once after an update: when the greeting is over, or a few
   // seconds in when there is no greeting (the card waits for a quiet island).
-  const whatsNew = () => void WhatsNew.launch(island);
+  const whatsNew = () => { if (AUTO_CARDS) void WhatsNew.launch(island); };
   island.onGreetingDone = () => {
     checkRecap();
     whatsNew();
   };
-  window.setTimeout(whatsNew, 8000);
   island.onWake = checkRecap;
   await onEvent<null>("recap-check", checkRecap);
 
-  island.launch();
+  island.startHidden();
 
   // In a plain browser there is no wake strip behind the cursor: make the whole
   // page wake the island so the visuals can be checked with `npm run dev`.

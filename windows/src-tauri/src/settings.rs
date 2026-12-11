@@ -17,7 +17,8 @@ pub struct Settings {
     pub sound_volume: f64,
     pub auto_close_interval: f64,
     /// Hovering the island opens it all the way, and it folds again shortly
-    /// after the pointer leaves (the Mac's "Open on hover"). Off by default.
+    /// after the pointer leaves (the Mac's "Open on hover"). On by default in
+    /// this fork, where the island rests on a dot and a hover is deliberate.
     pub open_on_hover: bool,
     pub alerts_from_all_pills: bool,
     pub absence_interval: f64,
@@ -122,6 +123,10 @@ pub struct Settings {
     /// the screen wakes it). Kept as it comes, like `mochi_outfit`: the island
     /// reads what it doesn't know as "mochi".
     pub closed_island: String,
+    /// Where the resting dot sits along the top edge of its display: 0 is the
+    /// left edge, 1 the right edge, 0.5 the centre. Dragged with the dot and
+    /// owned by the Rust side (island.rs); a webview value only seeds it.
+    pub island_anchor: f64,
     /// Settings → Agents → Antigravity → Approve commands from the notch: a shell command
     /// none of Antigravity's rules covers waits for Allow / Deny on the island
     /// (agy_approvals.rs). Off by default; owned by the Rust side like `phone_link`, so
@@ -156,7 +161,7 @@ impl Default for Settings {
             sound_enabled: true,
             sound_volume: 0.12,
             auto_close_interval: 15.0,
-            open_on_hover: false,
+            open_on_hover: true,
             alerts_from_all_pills: false,
             absence_interval: 180.0,
             active_integrations: vec![
@@ -165,7 +170,7 @@ impl Default for Settings {
                 "integration_vercel".into(),
                 "integration_github".into(),
             ],
-            main_pill: "integration_claude".into(),
+            main_pill: "agent_opencode".into(),
             screen: "primary".into(),
             autostart: false,
             hooks_installed: false,
@@ -200,7 +205,8 @@ impl Default for Settings {
             phone_relay_url: String::new(),
             show_clock: false,
             click_opens_window: false,
-            closed_island: "mochi".into(),
+            closed_island: "dot".into(),
+            island_anchor: 0.5,
             agy_approvals_enabled: false,
         }
     }
@@ -507,6 +513,7 @@ mod tests {
   "showClock": true,
   "clickOpensWindow": true,
   "closedIsland": "music",
+  "islandAnchor": 0.6,
   "agyApprovalsEnabled": true
 }"##;
 
@@ -1042,6 +1049,7 @@ mod tests {
                 "showClock",
                 "clickOpensWindow",
                 "closedIsland",
+                "islandAnchor",
                 "agyApprovalsEnabled",
             ]
         );

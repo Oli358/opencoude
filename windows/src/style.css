@@ -80,6 +80,13 @@ body {
   will-change: width, height, transform;
 }
 
+/* Resting: the island is only the activity dot. No black shape, no shadow. */
+#island.dot-mode {
+  background: transparent;
+  border-radius: 50%;
+  box-shadow: none;
+}
+
 #island-clip {
   position: absolute;
   inset: 0;
@@ -276,6 +283,31 @@ body {
   flex: 0 0 auto;
   font-size: 11px;
   color: #1ed760;
+}
+
+/* The activity dot: the whole closed island. */
+#island-closed.dot-only {
+  padding: 0;
+  gap: 0;
+}
+
+#island-closed.dot-only .text {
+  display: none;
+}
+
+#island-closed.dot-only .dot {
+  width: 12px;
+  height: 12px;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+#island-closed.dot-only.alert .dot {
+  animation: dot-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.35); opacity: 1; }
 }
 
 /* A mini Mochi: the slot is the body, the canvas is larger and overflows it so

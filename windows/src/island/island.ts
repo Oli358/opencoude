@@ -4,18 +4,18 @@
 import { Tracked, Spring, clamp } from "../core/anim";
 import { Bridge, IS_TAURI, onDragDrop, type DragDropPayload } from "../core/bridge";
 import {
-  CLOSED_BOT_D, CLOSED_H, closedContent, closedIsland, closedWidth, type ClosedContent,
+  CLOSED_BOT_D, DOT_SIZE, closedDotColor, closedIsland,
 } from "../core/closed";
 import {
   EXPANDED_CORNER, EXPANDED_W, NOTCH_W, PANEL_H, PANEL_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, botGlowOpacity, botPosition, chatPromptHeight,
   islandSize,
   QUESTION_PICKER_H,
-  type BotEmoteName, type IslandMode, type IslandViewName,
+  type BotEmoteName, type BotStateName, type IslandMode, type IslandViewName,
 } from "../core/layout";
 import { Sound } from "../core/sound";
 import { State, type AgentTask } from "../core/state";
-import { SPOTIFY_ID, Spotify, islandDances } from "../core/spotify";
+import { SPOTIFY_ID, islandDances } from "../core/spotify";
 import { YANDEX_MUSIC_ID, yandexIslandDances } from "../core/yandex-music";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting } from "../mochi/greeting";
@@ -25,7 +25,7 @@ import { glowColor } from "../mochi/skin-outfits";
 import { UploadCanvas } from "../upload/canvas";
 import { USC, UploadSeq, uploadProgressCurve } from "../upload/sequence";
 import { dominantPct, planColor } from "../core/plan";
-import { language, t, tl } from "../i18n/i18n";
+import { t, tl } from "../i18n/i18n";
 import { claudeCompactPillVisible, closePlanCard, openPlanColor, planCardOpen } from "../views/usage";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
 import { h } from "../views/dom";
@@ -163,6 +163,9 @@ export class Island {
 
   /** Where a press on Mochi started: moving past DRAG_THRESHOLD drags him out. */
   private botPress: { x: number; y: number } | null = null;
+
+  /** A press on the resting dot: moving it drags the dot along the top edge. */
+  private dotPress: { x: number; y: number; dragged: boolean } | null = null;
 
   /** The next reveal from hidden makes no peek (music starting, as on macOS). */
   private silentReveal = false;
@@ -439,7 +442,10 @@ export class Island {
 
   private wireFsm() {
     this.fsm.homeToPetitDelay = State.settings.autoCloseInterval;
-    this.fsm.openOnHover = State.settings.openOnHover;
+    // This fork always rests on the activity dot: hover opens it after a
+    // second, click opens it at once, and the pointer leaving cancels.
+    this.fsm.openOnHover = true;
+    this.fsm.hoverOpenDelay = 1.0;
     this.fsm.onTransition = (from, to) => {
       // The greeting is over, however it ended: back to his desktop spot.
       if (from === "coucou" && to !== "coucou") this.desktop.launch();
@@ -475,6 +481,23 @@ export class Island {
     this.fsm.launch();
   }
 
+  /**
+   * Boot straight into the resting dot: this fork never shows the launch
+   * greeting, and the window folds to the dot immediately.
+   */
+  startHidden() {
+    State.mode = "hidden";
+    this.islandEl.classList.add("dot-mode");
+    this.width.jump(DOT_SIZE);
+    this.height.jump(DOT_SIZE);
+    this.radius.jump(DOT_SIZE / 2);
+    this.updateClosed();
+    this.applyGeometry();
+    this.collapsed = true;
+    this.sendCollapsedSize(true);
+    this.ensureRunning();
+  }
+
   // ── Mode / view ─────────────────────────────────────────────────────────────
 
   private setMode(mode: IslandMode) {
@@ -501,6 +524,8 @@ export class Island {
     // Folding all the way: the closed island's width for what it will show.
     if (mode === "hidden") this.updateClosed();
     else this.closedEl.classList.remove("on");
+    // Resting on the dot: the island itself draws no black shape.
+    this.islandEl.classList.toggle("dot-mode", mode === "hidden");
     this.scheduleClosedLife();
     this.updateWindowCollapsed();
     this.animateGeometry(modeOrder(mode) < modeOrder(prev));
@@ -885,14 +910,14 @@ export class Island {
 
   // ── Geometry ────────────────────────────────────────────────────────────────
 
-  /** The closed island stays on screen (anything but "hidden"). */
+  /** The closed island stays on screen: this fork always shows the activity dot. */
   private get closedShows(): boolean {
-    return closedIsland(State.settings.closedIsland) !== "hidden";
+    return true;
   }
 
   private targetSize(): { w: number; h: number; r: number } {
     if (State.mode === "hidden" && this.closedShows) {
-      return { w: this.closedW, h: CLOSED_H, r: 10 };
+      return { w: DOT_SIZE, h: DOT_SIZE, r: DOT_SIZE / 2 };
     }
     let { w, h } = islandSize(State.mode, State.view, State.chatHistory.length);
     // The clock and the plan pill side by side need more room than the compact
@@ -1028,9 +1053,9 @@ export class Island {
     this.fsm.mouseEntered();
   }
 
-  /** Tells Rust the folded window's size: the closed island's, or none (the strip). */
+  /** Tells Rust the folded window's size: the dot itself, or none (the strip). */
   private sendCollapsedSize(force = false) {
-    const size = this.closedShows ? { w: this.closedW, h: CLOSED_H } : { w: 0, h: 0 };
+    const size = this.closedShows ? { w: DOT_SIZE, h: DOT_SIZE } : { w: 0, h: 0 };
     if (!force && size.w === this.collapsedTo.w && size.h === this.collapsedTo.h) return;
     this.collapsedTo = size;
     if (size.w > 0) void Bridge.setCollapsed(true, size.w, size.h);
@@ -1038,40 +1063,47 @@ export class Island {
   }
 
   /**
-   * What the closed island shows, redrawn when it changes (the minute, the
-   * song, the plan): a new width animates the island and, once folded,
-   * resizes the window to it.
+   * The closed island is the activity dot: one round mark, coloured by what the
+   * agents are doing. No black notch and no text.
    */
   private updateClosed() {
-    const style = closedIsland(State.settings.closedIsland);
-    const track = Spotify.state.track;
-    const content: ClosedContent | null = State.mode === "hidden" || this.collapsed
-      ? closedContent(style, {
-        now: new Date(),
-        locale: language(),
-        planUsage: State.planUsage,
-        music: State.spotifyPlaying && track ? { title: track.title, artist: track.artist } : null,
-      })
-      : null;
-    const key = content ? `${style}|${content.text}|${content.dot ?? ""}|${content.note}` : style;
-    const shown = State.mode === "hidden" && this.closedShows;
-    this.closedEl.classList.toggle("on", shown && content != null);
+    const shown = State.mode === "hidden";
+    const state = this.activityState();
+    const color = closedDotColor(state);
+    this.closedEl.classList.add("dot-only");
+    this.closedEl.classList.remove("note");
+    this.closedEl.classList.toggle("alert", state === "approval" || state === "question" || state === "error");
+    this.closedEl.classList.toggle("on", shown);
+    this.closedText.textContent = "";
+    this.closedDot.style.display = "";
+    this.closedDot.style.background = color;
+    this.closedDot.style.boxShadow = `0 0 10px ${color}`;
+
+    const key = `dot|${color}`;
     if (key === this.closedKey) return;
     this.closedKey = key;
-    this.closedText.textContent = content?.text ?? "";
-    this.closedEl.classList.toggle("note", content?.note === true);
-    this.closedDot.style.display = content?.dot ? "" : "none";
-    if (content?.dot) this.closedDot.style.background = content.dot;
-    // Measured as drawn: the font and the language decide the width.
-    const extras = (content?.dot ? 12 : 0) + (content?.note ? 16 : 0);
-    const w = closedWidth(content ? this.closedText.scrollWidth : 0, extras);
-    if (w !== this.closedW) {
-      this.closedW = w;
+    if (this.closedW !== DOT_SIZE) {
+      this.closedW = DOT_SIZE;
       if (State.mode === "hidden") {
-        this.animateGeometry(w < this.width.value);
+        this.animateGeometry(DOT_SIZE < this.width.value);
         if (this.collapsed) this.sendCollapsedSize();
       }
     }
+  }
+
+  /** The most urgent thing the dot has to say: question > approval > error > work > done. */
+  private activityState(): BotStateName {
+    const approval = State.pendingApproval;
+    if (approval) return approval.questions ? "question" : "approval";
+    const states = State.tasks.map((t) => t.state);
+    if (states.includes("question")) return "question";
+    if (states.includes("approval")) return "approval";
+    if (states.includes("error")) return "error";
+    if (states.includes("working")) return "working";
+    if (states.includes("thinking")) return "thinking";
+    if (states.includes("searching")) return "searching";
+    if (states.includes("finished")) return "finished";
+    return "idle";
   }
 
   // ── Input ───────────────────────────────────────────────────────────────────
@@ -1087,6 +1119,14 @@ export class Island {
     this.root.addEventListener("mouseover", () => {
       if (this.collapsed) wake();
     });
+    // Resting on the dot: moving the pointer off it before the second is up
+    // cancels the hover-open (Rust only reports the pointer arriving).
+    document.documentElement.addEventListener("mouseleave", () => {
+      if (State.mode === "hidden") {
+        this.dotPress = null;
+        this.fsm.mouseLeft();
+      }
+    });
 
     this.islandEl.addEventListener("mousedown", (e) => {
       Sound.resume();
@@ -1096,6 +1136,12 @@ export class Island {
       // A press on Mochi may become a drag out to the desktop.
       if (e.button === 0 && this.isBotHit(e.clientX, e.clientY)) {
         this.botPress = { x: e.clientX, y: e.clientY };
+      }
+      // On the resting dot, a press may drag it along the top edge: the click
+      // (open) fires on release when the pointer did not move.
+      if (State.mode === "hidden") {
+        if (e.button === 0) this.dotPress = { x: e.clientX, y: e.clientY, dragged: false };
+        return;
       }
       // Right-click on Mochi opens the wardrobe, and closes it again.
       if (e.button === 2 && this.isBotHit(e.clientX, e.clientY)) {
@@ -1121,6 +1167,20 @@ export class Island {
 
     // Dragging Mochi out of the island puts him on the desktop.
     window.addEventListener("mousemove", (e) => {
+      if (this.dotPress) {
+        if (!(e.buttons & 1)) {
+          this.dotPress = null;
+          return;
+        }
+        if (!this.dotPress.dragged &&
+            Math.hypot(e.clientX - this.dotPress.x, e.clientY - this.dotPress.y) > 4) {
+          this.dotPress.dragged = true;
+          // A drag is not a hover: don't let the one-second timer open it.
+          this.fsm.mouseLeft();
+        }
+        if (this.dotPress.dragged) void Bridge.dragIsland();
+        return;
+      }
       if (this.desktop.carrying) {
         this.desktop.carry(e.clientX, e.clientY);
         return;
@@ -1138,6 +1198,17 @@ export class Island {
       this.desktop.pickUp(e.clientX, e.clientY);
     });
     window.addEventListener("mouseup", (e) => {
+      if (this.dotPress) {
+        const press = this.dotPress;
+        this.dotPress = null;
+        if (press.dragged) {
+          void Bridge.endIslandDrag();
+        } else {
+          Sound.resume();
+          this.fsm.click();
+        }
+        return;
+      }
       this.botPress = null;
       if (this.desktop.carrying) this.desktop.carryEnd(e.clientX, e.clientY);
     });

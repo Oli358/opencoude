@@ -72,34 +72,10 @@ const ACCENT = {
 
 export const PILL_CATALOG: readonly PillDefinition[] = [
   // ── Where you code ─────────────────────────────────────────────────────────
-  { id: "integration_claude", name: "Claude Code", color: "#F5F6F8", category: "workspace",
-    subtitle: N_("Integration"), source: "claudeCode", support: "yes", connect: hooks },
-  // Claude Code in Cursor's terminal: the same hooks as Claude Code.
-  { id: "agent_cursor", name: "Cursor", color: "#C0C4CC", category: "workspace",
-    subtitle: N_("Integration"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_antigravity", name: "Antigravity", color: "#E879F9", category: "workspace",
-    subtitle: N_("Integration"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_codex", name: "Codex", color: "#2DD4BF", category: "workspace",
-    subtitle: N_("Integration"), source: "agent", support: "yes", connect: hooks },
-  // ── Agents ─────────────────────────────────────────────────────────────────
-  { id: "agent_gemini", name: "Gemini CLI", color: "#8AB4F8", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_copilot", name: "Copilot CLI", color: "#818CF8", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_muse", name: "Muse Code", color: "#38BDF8", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
+  // This fork is OpenCode-only: every other agent integration is gone.
   // A plugin that starts the relay, written from Settings → Agents (agents.rs).
-  { id: "agent_opencode", name: "OpenCode", color: "#4ADE80", category: "agent",
+  { id: "agent_opencode", name: "OpenCode", color: "#4ADE80", category: "workspace",
     subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_amp", name: "Amp", color: "#F59E0B", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
-  { id: "agent_hermes", name: "Hermes", color: "#C084FC", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: hooks },
-  // Claude Code sessions run from the Claude desktop app: the relay tags them
-  // from CLAUDE_CODE_ENTRYPOINT, so there is nothing to install. The app has
-  // official builds for Windows and Linux (.deb).
-  { id: "agent_claude-desktop", name: "Claude Desktop", color: "#D97757", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "yes", connect: none },
   // ── AI for the chat ────────────────────────────────────────────────────────
   { id: "ai_anthropic", name: "Anthropic", color: ACCENT.anthropic, category: "ai",
     subtitle: N_("Chat"), source: "n8n", support: "yes", connect: key("anthropic-api-key") },
@@ -152,8 +128,8 @@ export const PILL_CATALOG: readonly PillDefinition[] = [
     subtitle: N_("Integration"), source: "n8n", support: "windows", connect: none },
 ];
 
-/** The always-on pill unless the user picks another workspace tool. */
-export const DEFAULT_MAIN_PILL = "integration_claude";
+/** The always-on pill: OpenCode is the only agent this fork integrates. */
+export const DEFAULT_MAIN_PILL = "agent_opencode";
 
 /** How many declared pills may sit next to the main one. */
 export const MAX_DECLARED = 4;

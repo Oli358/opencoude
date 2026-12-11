@@ -452,7 +452,17 @@ pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: Option<(f64, f64)>
     let (lw, lh) = collapsed.map(clamp_collapsed).unwrap_or((PANEL_W, PANEL_H));
     let pw = (lw * scale).round().max(1.0) as u32;
     let ph = (lh * scale).round().max(1.0) as u32;
-    let x = mp.x + (ms.width as i32 - pw as i32) / 2;
+    // The dot's remembered place along the top edge: 0 = left, 1 = right.
+    // The window is centred on that fraction, so it stays put while opening.
+    let anchor = app
+        .try_state::<crate::Shared>()
+        .map(|s| s.settings.lock().unwrap().island_anchor)
+        .unwrap_or(0.5)
+        .clamp(0.0, 1.0);
+    let x = (mp.x as f64 + anchor * ms.width as f64 - pw as f64 / 2.0).round() as i32;
+    let min_x = mp.x;
+    let max_x = (mp.x + ms.width as i32 - pw as i32).max(min_x);
+    let x = x.clamp(min_x, max_x);
     let y = mp.y + top_inset(&m);
 
     // GTK never sizes a non-resizable window below its natural size (200 px
@@ -489,6 +499,31 @@ pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: Option<(f64, f64)>
 pub fn clamp_collapsed((w, h): (f64, f64)) -> (f64, f64) {
     let ok = |v: f64, max: f64| if v.is_finite() { v.clamp(1.0, max) } else { max };
     (ok(w, PANEL_W), ok(h, PANEL_H))
+}
+
+/// Follows the cursor while the dot is dragged: the dot's centre becomes the
+/// cursor's x on its display, and the remembered anchor follows it.
+pub fn drag_to_cursor(app: &AppHandle) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    let pref = shared.settings.lock().unwrap().screen.clone();
+    let Some(m) = target_monitor(app, &pref) else { return };
+    let Some((cx, _)) = cursor_physical() else { return };
+    let ms = *m.size();
+    let mp = *m.position();
+    let anchor = ((cx - mp.x as f64) / ms.width as f64).clamp(0.0, 1.0);
+    shared.settings.lock().unwrap().island_anchor = anchor;
+    let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
+    let size = *shared.gate.collapsed_size.lock().unwrap();
+    apply_geometry(app, &pref, collapsed.then_some(size));
+}
+
+/// The drag ended: keep the dot's place in settings.json.
+pub fn save_anchor(app: &AppHandle) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    let settings = shared.settings.lock().unwrap().clone();
+    if let Err(err) = crate::settings::save(&settings) {
+        crate::log::line(format!("could not save the dot's place: {err}"));
+    }
 }
 
 /// Position, size and scale of the monitor the island lives on. Any change here

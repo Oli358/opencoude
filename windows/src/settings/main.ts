@@ -1076,6 +1076,7 @@ function generalSection(): HTMLElement {
   // The closed island (core/closed.ts): what stays at the top of the screen.
   const closed = h("select", {}) as HTMLSelectElement;
   closed.append(
+    h("option", { value: "dot", text: t("Activity dot") }),
     h("option", { value: "mochi", text: t("Mochi, as on a Mac without a notch") }),
     h("option", { value: "time", text: t("The time") }),
     h("option", { value: "datetime", text: t("The date and the time") }),
@@ -1625,6 +1626,9 @@ async function main() {
 /** The Notch page being shown. */
 let notchPage: PageId = "general";
 
+/** This fork integrates OpenCode only: Claude Code's hooks and plan stay hidden. */
+const SHOW_OTHER_AGENTS = false;
+
 /** Reads what the sections of the Notch page show and draws them. */
 async function render() {
   const status = (await Bridge.hooksStatus()) ?? {
@@ -1674,7 +1678,10 @@ async function render() {
     general: () => [generalSection()],
     wardrobe: () => [wardrobeSection()],
     pills: () => [activePillsSection(connected)],
-    agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
+    agents: () => [
+      ...(SHOW_OTHER_AGENTS ? [claudeSection(status), planSection(status)] : []),
+      agentsSection(agents),
+    ],
     chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
     phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],

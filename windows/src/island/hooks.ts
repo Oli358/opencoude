@@ -387,7 +387,10 @@ function handleHook(island: Island, payload: HookPayload) {
   // Route to the right pill. Valid coucou_agent → dynamic "agent_<name>" pill.
   // "claude" is reserved; absent or invalid → Claude Code's own pill: Cursor's
   // when it runs in Cursor's terminal (Mac #120), VS Code's otherwise.
-  const validAgent = validateAgent(payload.coucou_agent);
+  const validAgent: string | null = validateAgent(payload.coucou_agent);
+  // This fork integrates OpenCode only: ignore every other agent's events, and
+  // Claude Code's own sessions (its hooks may still be installed from before).
+  if (String(validAgent) !== "opencode") return;
   const workspaceId = payload.term_editor === "cursor" ? CURSOR_ID : CLAUDE_ID;
   const agentId = validAgent ? `agent_${validAgent}` : workspaceId;
   const isExternalAgent = validAgent !== null;

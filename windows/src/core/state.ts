@@ -112,6 +112,8 @@ export interface Settings {
   clickOpensWindow: boolean;
   /** What the closed island shows at the top of the screen (see core/closed.ts). */
   closedIsland: string;
+  /** Where the resting dot sits on its display (0 left, 0.5 centre, 1 right). Rust owns it. */
+  islandAnchor?: number;
   absenceInterval: number;
   /** Declared pills next to the main one (at most 4), in the order they were added. */
   activeIntegrations: string[];
@@ -183,11 +185,12 @@ export const DEFAULT_SETTINGS: Settings = {
   soundEnabled: true,
   soundVolume: 0.12,
   autoCloseInterval: 15,
-  openOnHover: false,
+  openOnHover: true,
   alertsFromAllPills: false,
   showClock: false,
   clickOpensWindow: false,
-  closedIsland: "mochi",
+  closedIsland: "dot",
+  islandAnchor: 0.5,
   absenceInterval: 180,
   activeIntegrations: [
     "integration_resend", "integration_n8n", "integration_vercel", "integration_github",

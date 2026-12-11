@@ -30,14 +30,15 @@ export class IslandStateMachine {
   /** An alert waiting for an answer stays open, even when the mouse leaves. */
   pinned = false;
   /**
-   * Hovering opens the island all the way instead of peeking (Settings →
-   * General → Open on hover, off by default), as IslandStateMachine.openOnHover.
+   * Hovering the dot opens the island after `hoverOpenDelay`, and clicking it
+   * opens straight away. On by default in this fork (Settings → General → Open
+   * on hover still exists, but the closed dot is the normal resting state).
    */
-  openOnHover = false;
+  openOnHover = true;
   /** Grace period after the pointer leaves a hover-opened island, seconds. */
   hoverCloseDelay = 0.6;
-  /** How long the pointer rests on the compact island before Open on hover opens it, seconds. */
-  hoverOpenDelay = 0.5;
+  /** How long the pointer rests on the dot before it opens, seconds. */
+  hoverOpenDelay = 1.0;
   /** Open because of a hover, until the user clicks inside it. */
   get openedByHover(): boolean {
     return this.byHover;
@@ -67,11 +68,12 @@ export class IslandStateMachine {
   mouseEntered() {
     switch (this.state) {
       case "hidden":
-        // The closed island only peeks: a PC has no notch, so the pointer
-        // lands on it far more often than on a Mac's, on its way elsewhere.
-        this.cancelTimers();
-        this.transition("petit");
+        // The dot only opens on click, or after the pointer has rested on it:
+        // it never peeks into the compact island on its own. Rust re-sends
+        // `closed-hover` while the pointer stays on the dot, so the countdown
+        // must not be restarted here.
         if (this.openOnHover && !this.pinned) this.scheduleHoverOpen();
+        else this.transition("petit");
         break;
       case "petit":
         this.clear("petitHide");
@@ -107,7 +109,7 @@ export class IslandStateMachine {
 
   click() {
     this.byHover = false;
-    if (this.state !== "petit") return;
+    if (this.state !== "petit" && this.state !== "hidden") return;
     this.cancelTimers();
     this.transition("home");
   }
@@ -187,10 +189,12 @@ export class IslandStateMachine {
   }
 
   private scheduleHoverOpen() {
-    this.clear("hoverOpen");
+    // `closed-hover` arrives every ~250 ms while the pointer rests on the dot:
+    // only the first one starts the countdown, or it would never elapse.
+    if (this.hoverOpen != null) return;
     this.hoverOpen = window.setTimeout(() => {
       this.hoverOpen = null;
-      if (this.state !== "petit" || this.pinned || !this.openOnHover) return;
+      if ((this.state !== "petit" && this.state !== "hidden") || this.pinned || !this.openOnHover) return;
       this.cancelTimers();
       this.byHover = true;
       this.transition("home");

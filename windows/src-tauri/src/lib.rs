@@ -131,6 +131,8 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
         settings.phone_chat_models = current.phone_chat_models.clone();
         // Antigravity approvals: only their own switch changes them (agy_approvals.rs).
         settings.agy_approvals_enabled = current.agy_approvals_enabled;
+        // The dot's place is dragged on the island itself (island.rs).
+        settings.island_anchor = current.island_anchor;
         *current = settings;
         (current.clone(), screen_changed, autostart_changed, shortcuts_changed)
     };
@@ -210,6 +212,18 @@ fn set_island_rect(app: AppHandle, shared: State<Shared>, x: f64, y: f64, width:
     if !platform::CURSOR_POLL {
         island::refresh_click_through(&app, &shared.gate);
     }
+}
+
+/// The resting dot is being dragged along the top edge: follow the cursor.
+#[tauri::command]
+fn drag_island(app: AppHandle) {
+    island::drag_to_cursor(&app);
+}
+
+/// The dot was dropped: remember its place.
+#[tauri::command]
+fn end_island_drag(app: AppHandle) {
+    island::save_anchor(&app);
 }
 
 #[tauri::command]
@@ -1116,6 +1130,8 @@ pub fn run() {
             set_system_languages,
             set_collapsed,
             set_island_rect,
+            drag_island,
+            end_island_drag,
             focus_window,
             grab_keyboard,
             reposition,

@@ -8,10 +8,42 @@
 // No DOM here: the island draws what this returns.
 
 import { dominantPct, planColor, type PlanUsage } from "./plan";
+import type { BotStateName } from "./layout";
 
-export type ClosedIsland = "mochi" | "time" | "datetime" | "claude" | "music" | "empty" | "hidden";
+export type ClosedIsland = "dot" | "mochi" | "time" | "datetime" | "claude" | "music" | "empty" | "hidden";
 
-export const CLOSED_ISLANDS: readonly ClosedIsland[] = ["mochi", "time", "datetime", "claude", "music", "empty", "hidden"];
+export const CLOSED_ISLANDS: readonly ClosedIsland[] = ["dot", "mochi", "time", "datetime", "claude", "music", "empty", "hidden"];
+
+/**
+ * The activity dot this fork rests on: the whole closed island is a single
+ * coloured dot, with no black shape around it. It is also the window's size
+ * while folded, so it doubles as the hover / click target.
+ */
+export const DOT_SIZE = 26;
+export const DOT_D = 12;
+
+/** The dot's colour for a BotStateName: request, question, finished, working, error, idle. */
+export function closedDotColor(state: BotStateName): string {
+  switch (state) {
+    case "approval":
+    case "ratelimit":
+      return "#F5A524"; // a permission waits for you
+    case "question":
+      return "#3B9EFF"; // the agent asks something
+    case "finished":
+      return "#34D399"; // a turn ended well
+    case "error":
+      return "#F4505E"; // a turn failed
+    case "working":
+      return "#3B9EFF";
+    case "thinking":
+      return "#A78BFA";
+    case "searching":
+      return "#6366F1";
+    default:
+      return "#8E939C"; // idle / asleep: visible, but quiet
+  }
+}
 
 /** A value this build doesn't know (written by a newer one) reads as the default. */
 export function closedIsland(value: unknown): ClosedIsland {
@@ -59,6 +91,7 @@ function time(now: Date, locale?: string): string {
 export function closedContent(style: ClosedIsland, input: ClosedInputs): ClosedContent | null {
   const plain = (text: string): ClosedContent => ({ text, dot: null, note: false });
   switch (style) {
+    case "dot":
     case "hidden":
     case "empty":
     case "mochi":
