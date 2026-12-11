@@ -66,6 +66,21 @@ pub fn stdout(agent: &str, event: &str, decision: Option<&str>, question: Option
         // Claude Code, Claude Desktop and Codex share the documented hookSpecificOutput.
         // Claude Code and Claude Desktop can ask questions.
         "" | "claude-desktop" => decision.and_then(|d| decision_json(d, question)),
+        // OpenCode's form answers come back as `{"answers":{…}}`: the plugin sends
+        // them straight to OpenCode's form endpoint. Plain allow/deny keep the
+        // documented shape the plugin already parses.
+        "opencode" => {
+            let Some(decision) = decision else { return None };
+            let trimmed = decision.trim();
+            if trimmed.starts_with('{') {
+                if let Ok(reply) = serde_json::from_str::<Value>(trimmed) {
+                    if reply.get("answers").and_then(|a| a.as_object()).is_some() {
+                        return Some(trimmed.to_string());
+                    }
+                }
+            }
+            decision_json(decision, None)
+        }
         _ => decision.and_then(|d| decision_json(d, None)),
     }
 }
@@ -249,6 +264,18 @@ mod tests {
         }
         // Hermes approvals are not supported: its decisions are never relayed.
         assert_eq!(stdout("hermes", "PermissionRequest", Some("allow"), None), None);
+    }
+
+    #[test]
+    fn opencode_form_answers_go_back_as_a_picked_map() {
+        let answers = r#"{"answers":{"q0":"B"}}"#;
+        assert_eq!(stdout("opencode", "PermissionRequest", Some(answers), None).as_deref(), Some(answers));
+        // A permission click keeps the documented allow / deny shape.
+        assert!(stdout("opencode", "PermissionRequest", Some("allow"), None)
+            .unwrap()
+            .contains(r#""behavior":"allow""#));
+        // Any other JSON is not an answer.
+        assert_eq!(stdout("opencode", "PermissionRequest", Some(r#"{"command":"rm -rf /"}"#), None), None);
     }
 
     #[test]

@@ -40,6 +40,10 @@ export interface AgentTask {
   sessionId?: string | null;
   /** Claude's final message after Stop, one line; cleared when a new turn starts. */
   finalLine?: string | null;
+  /** OpenCode's context window for this session, from the plugin. */
+  context?: { used: number; limit: number; compacted?: boolean };
+  /** OpenCode is compacting the conversation. */
+  compacting?: boolean;
 }
 
 export interface ApprovalInfo {
@@ -53,11 +57,13 @@ export interface ApprovalInfo {
   questions?: AskedQuestion[];
 }
 
-/** One question of an AskUserQuestion call. */
+/** One question of an AskUserQuestion call, or of an OpenCode form. */
 export interface AskedQuestion {
   question: string;
   options: { label: string; description: string }[];
   multiSelect: boolean;
+  /** The form field key (q0, q1…) when the question comes from OpenCode. */
+  key?: string;
 }
 
 export interface ChatMessage {
@@ -187,7 +193,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCloseInterval: 15,
   openOnHover: true,
   alertsFromAllPills: false,
-  showClock: false,
+  showClock: true,
   clickOpensWindow: false,
   closedIsland: "dot",
   islandAnchor: 0.5,
@@ -450,7 +456,8 @@ class AppState {
     this.settings.mainPill = d.mainPill;
     this.settings.activeIntegrations = d.activeIntegrations;
     for (const def of availablePills(this.os)) {
-      const shouldLoad = def.id === d.mainPill || d.activeIntegrations.includes(def.id);
+      const shouldLoad = def.id === d.mainPill || d.activeIntegrations.includes(def.id)
+        || def.id === "integration_spotify";
       const idx = this.tasks.findIndex((t) => t.id === def.id);
       if (shouldLoad && idx < 0) this.tasks.push(taskFor(def, this.settings.pillColors));
       const busy = idx >= 0 && (this.tasks[idx].state !== "idle" || this.tasks[idx].steps.length > 0);

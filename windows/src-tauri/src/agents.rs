@@ -760,6 +760,7 @@ const OPENCODE_PLUGIN: &str = r#"// Coucou plugin for OpenCode 2.5 — generated
 // is none. The same plugin works in the TUI and in the desktop app, because it
 // runs in the OpenCode server.
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const HOOK = {HOOK};
 const EVENT_MAP = {
@@ -830,17 +831,274 @@ function permissionReply(permission, projectDir, sessionID) {
       hook_event_name: 'PermissionRequest',
       session_id: sessionID || permission?.sessionID || '',
       cwd: projectDir || '',
-      tool_name: typeof permission?.type === 'string' ? permission.type : '',
+      tool_name: typeof permission?.type === 'string'
+        ? permission.type
+        : typeof permission?.action === 'string' ? permission.action : '',
       tool_input: permission?.metadata ?? null,
       permission: permission?.pattern ?? null,
     }) + '\n');
   });
 }
 
+// ── OpenCode 2.5 forms (the question tool, MCP elicitations) ────────────────
+// The server publishes `form.created` and waits for a form reply. Coucou can
+// show the fields the island understands (a pick from options, or several), so
+// they are sent through the same PermissionRequest relay as a question card.
+
+const SEEN_FORMS = (globalThis.__coucouSeenForms ??= new Set());
+
+function formQuestions(form) {
+  const fields = Array.isArray(form?.fields) ? form.fields : [];
+  if (fields.length === 0) return null;
+  const out = [];
+  for (const field of fields) {
+    if (!field || typeof field !== 'object' || typeof field.key !== 'string' || !field.key) return null;
+    let options = [];
+    if (field.type === 'boolean') {
+      options = [
+        { value: 'Yes', label: 'Yes', description: '' },
+        { value: 'No', label: 'No', description: '' },
+      ];
+    } else if (field.type === 'string' || field.type === 'multiselect') {
+      options = (Array.isArray(field.options) ? field.options : [])
+        .filter((o) => o && typeof o.label === 'string' && o.label)
+        .map((o) => ({
+          value: typeof o.value === 'string' ? o.value : o.label,
+          label: o.label,
+          description: typeof o.description === 'string' ? o.description : '',
+        }));
+    } else {
+      // number / integer / external: OpenCode's own form is the better place.
+      return null;
+    }
+    if (options.length < 2) return null;
+    const text = (typeof field.description === 'string' && field.description)
+      || (typeof field.title === 'string' && field.title)
+      || field.key;
+    out.push({
+      key: field.key,
+      question: text,
+      header: typeof field.title === 'string' ? field.title : '',
+      options: options.map((o) => ({ label: o.label, description: o.description })),
+      multiSelect: field.type === 'multiselect',
+      values: options.map((o) => o.value),
+    });
+  }
+  return out;
+}
+
+function formAnswer(form, picked) {
+  const answer = {};
+  for (const field of Array.isArray(form?.fields) ? form.fields : []) {
+    if (!field || typeof field.key !== 'string') continue;
+    const raw = picked[field.key];
+    if (raw === undefined) continue;
+    if (field.type === 'boolean') {
+      answer[field.key] = raw === true || raw === 'Yes' || raw === 'true';
+      continue;
+    }
+    const values = new Map(
+      (Array.isArray(field.options) ? field.options : []).map((o) => [o.label, o.value ?? o.label]),
+    );
+    if (Array.isArray(raw)) answer[field.key] = raw.map((v) => values.get(v) ?? v);
+    else answer[field.key] = values.get(raw) ?? raw;
+  }
+  return answer;
+}
+
+function parseAnswers(out) {
+  const line = out.split('\n').find((l) => l.trim().startsWith('{'));
+  if (!line) return null;
+  try {
+    const reply = JSON.parse(line);
+    if (reply && typeof reply.answers === 'object' && reply.answers !== null) return reply.answers;
+  } catch {}
+  return null;
+}
+
+/** Sends a form to the island and waits for its pick, if the island can show it. */
+function formReply(form, projectDir) {
+  const questions = formQuestions(form);
+  if (!questions) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let p;
+    try {
+      p = spawn(HOOK, ['--agent', 'opencode'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let out = '';
+    let settled = false;
+    const done = (answers) => {
+      if (settled) return;
+      settled = true;
+      resolve(answers);
+    };
+    p.on('error', () => done(null));
+    p.stdout.on('data', (chunk) => {
+      out += chunk.toString();
+      if (out.includes('\n')) done(parseAnswers(out));
+    });
+    p.stdout.on('end', () => done(parseAnswers(out)));
+    p.on('exit', () => done(parseAnswers(out)));
+    setTimeout(() => done(null), DECISION_TIMEOUT_MS);
+    p.stdin.on('error', () => {});
+    p.stdin.end(JSON.stringify({
+      hook_event_name: 'PermissionRequest',
+      session_id: form?.sessionID || '',
+      cwd: projectDir || '',
+      tool_name: 'question',
+      tool_input: { questions },
+      coucou_kind: 'form',
+      form_id: form?.id || '',
+    }) + '\n');
+  });
+}
+
+function localService() {
+  try {
+    const home = process.env.USERPROFILE || process.env.HOME || '';
+    const info = JSON.parse(readFileSync(`${home}/.local/state/opencode/service.json`, 'utf8'));
+    if (info?.url && info?.password) return info;
+  } catch {}
+  return null;
+}
+
+/** The server's own form route, for OpenCode versions whose plugin host has no session.form. */
+async function replyFormHttp(form, answer) {
+  const info = localService();
+  if (!info) return false;
+  try {
+    const auth = 'Basic ' + Buffer.from(`opencode:${info.password}`).toString('base64');
+    const res = await fetch(
+      `${String(info.url).replace(/\/$/, '')}/api/session/${encodeURIComponent(form.sessionID)}/form/${encodeURIComponent(form.id)}/reply`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: auth },
+        body: JSON.stringify({ answer }),
+      },
+    );
+    return res.ok;
+  } catch {}
+  return false;
+}
+
+async function askForm(ctx, event, dir) {
+  const props = event?.properties || event?.data || {};
+  const form = props.form || event?.form || props;
+  if (!form?.id || SEEN_FORMS.has(form.id)) return;
+  SEEN_FORMS.add(form.id);
+  const picked = await formReply(form, dir);
+  if (!picked) return;
+  const answer = formAnswer(form, picked);
+  if (Object.keys(answer).length === 0) return;
+  const tries = [
+    ['ctx.session.form', () => ctx?.session?.form?.reply?.({ sessionID: form.sessionID, formID: form.id, answer })],
+    ['client.session.form', () => ctx?.client?.session?.form?.reply?.({ sessionID: form.sessionID, formID: form.id, answer })],
+    ['client.session.form.path', () => ctx?.client?.session?.form?.reply?.({ path: { sessionID: form.sessionID, formID: form.id }, body: { answer } })],
+  ];
+  for (const [name, call] of tries) {
+    try {
+      const result = call();
+      if (result) {
+        await result;
+        return;
+      }
+    } catch (error) {
+    }
+  }
+  // Older plugins get no session.form helper: the server's own route is the
+  // same one OpenCode's question dock uses, and the local service file has the
+  // URL and password.
+  if (await replyFormHttp(form, answer)) return;
+}
+
 function eventSession(event, props) {
   return props?.sessionID || props?.sessionId || props?.session_id
     || event?.sessionID || event?.sessionId || event?.session_id
     || event?.data?.sessionID || event?.data?.sessionId || '';
+}
+
+// ── Context window and compaction ───────────────────────────────────────────
+// OpenCode knows the exact prompt size and the model's window; ask it after a
+// step, debounced, and tell the island. Compaction events are sent at once.
+
+const CONTEXT_TIMERS = new Map();
+const MODEL_LIMITS = new Map();
+const LAST_CONTEXT = new Map();
+
+async function limitFor(host, providerID, modelID) {
+  const key = `${providerID || ''}/${modelID || ''}`;
+  if (MODEL_LIMITS.has(key)) return MODEL_LIMITS.get(key);
+  let limit = 0;
+  try {
+    const result = await host?.provider?.list?.();
+    const providers = result?.data || result || [];
+    const provider = (Array.isArray(providers) ? providers : [])
+      .find((p) => p?.id === providerID || p?.providerID === providerID);
+    const models = provider?.models;
+    const model = models && !Array.isArray(models)
+      ? models[modelID]
+      : Array.isArray(models) ? models.find((m) => m?.id === modelID) : null;
+    limit = Number(model?.limit?.context || 0);
+  } catch {}
+  MODEL_LIMITS.set(key, limit);
+  return limit;
+}
+
+function contextUsed(info) {
+  const tokens = info?.tokens || {};
+  const cache = tokens.cache || {};
+  return (Number(tokens.input) || 0) + (Number(tokens.output) || 0)
+    + (Number(tokens.reasoning) || 0) + (Number(cache.read) || 0) + (Number(cache.write) || 0);
+}
+
+/** A step finished: work out how much of the model's window is in use. */
+function requestContext(host, info, dir) {
+  if (!info?.sessionID || !info?.tokens) return;
+  LAST_CONTEXT.set(info.sessionID, info);
+  const old = CONTEXT_TIMERS.get(info.sessionID);
+  if (old) clearTimeout(old);
+  CONTEXT_TIMERS.set(info.sessionID, setTimeout(async () => {
+    CONTEXT_TIMERS.delete(info.sessionID);
+    const limit = await limitFor(host, info.providerID, info.modelID);
+    const used = contextUsed(info);
+    if (limit > 0 && used > 0) {
+      forward('Context', {
+        session_id: info.sessionID,
+        cwd: dir || '',
+        context: { used, limit, compacted: false },
+      });
+    }
+  }, 400));
+}
+
+function resendContext(host, sessionID, dir) {
+  const info = LAST_CONTEXT.get(sessionID);
+  if (info) requestContext(host, info, dir);
+}
+
+/** A completed step carries the provider's exact token usage, but not the model. */
+async function stepContext(host, sessionID, tokens, dir) {
+  if (!sessionID || !tokens) return;
+  let model = null;
+  try {
+    const session = await host?.session?.get?.({ sessionID });
+    model = session?.data?.model || session?.model || null;
+  } catch {}
+  const limit = model ? await limitFor(host, model.providerID, model.id) : 0;
+  const used = contextUsed({ tokens });
+  if (limit > 0 && used > 0) {
+    forward('Context', {
+      session_id: sessionID,
+      cwd: dir || '',
+      context: { used, limit, compacted: false },
+    });
+  }
 }
 
 /** OpenCode 2.5 asks through the event stream; reply with the island's decision. */
@@ -861,35 +1119,75 @@ async function askFromEvent(ctx, event, dir) {
   } catch {}
 }
 
-export const CoucouPlugin = async ({ directory } = {}) => ({
-  event: async ({ event }) => {
-    const hook_event_name = EVENT_MAP[event?.type];
-    if (!hook_event_name) return;
-    const props = event?.properties || {};
-    forward(hook_event_name, {
-      session_id: eventSession(event, props),
-      cwd: props.cwd || props.directory || directory || '',
-    });
-  },
-  'tool.execute.before': async (input, output) => {
-    forward('PreToolUse', {
-      session_id: input?.sessionID || '',
-      cwd: directory || '',
-      tool_name: typeof input?.tool === 'string' ? input.tool : '',
-      tool_input: output?.args ?? null,
-    });
-  },
-  'tool.execute.after': async (input) => {
-    forward('PostToolUse', {
-      session_id: input?.sessionID || '',
-      cwd: directory || '',
-      tool_name: typeof input?.tool === 'string' ? input.tool : '',
-    });
-  },
-  'permission.ask': async (input, output) => {
-    output.status = await permissionReply(input, directory, input?.sessionID);
-  },
-});
+export const CoucouPlugin = async (ctx = {}) => {
+  const directory = ctx.directory || ctx.location?.directory || '';
+  const host = ctx.host || ctx;
+  return {
+    event: async ({ event }) => {
+      if (event?.type === 'form.created') {
+        void askForm(host, event, directory);
+        return;
+      }
+      const props = event?.properties || {};
+      const session = eventSession(event, props);
+      if (event?.type === 'message.updated') {
+        if (props.info?.role === 'assistant') requestContext(host, props.info, directory);
+        return;
+      }
+      if (event?.type === 'session.compaction.started') {
+        forward('Compact', { session_id: session, cwd: directory, phase: 'started' });
+        return;
+      }
+      if (event?.type === 'session.compaction.ended' || event?.type === 'session.compaction.failed') {
+        forward('Compact', {
+          session_id: session,
+          cwd: directory,
+          phase: event.type === 'session.compaction.ended' ? 'ended' : 'failed',
+        });
+        resendContext(host, session, directory);
+        return;
+      }
+      if (event?.type === 'session.compacted') {
+        forward('Compact', { session_id: session, cwd: directory, phase: 'ended' });
+        resendContext(host, session, directory);
+        return;
+      }
+      const hook_event_name = EVENT_MAP[event?.type];
+      if (!hook_event_name) return;
+      forward(hook_event_name, {
+        session_id: session,
+        cwd: props.cwd || props.directory || directory || '',
+      });
+      if (event?.type === 'session.idle' || event?.type === 'session.execution.succeeded') {
+        resendContext(host, session, directory);
+      }
+    },
+    'tool.execute.before': async (input, output) => {
+      forward('PreToolUse', {
+        session_id: input?.sessionID || '',
+        cwd: directory || '',
+        tool_name: typeof input?.tool === 'string' ? input.tool : '',
+        tool_input: output?.args ?? null,
+      });
+    },
+    'tool.execute.after': async (input) => {
+      forward('PostToolUse', {
+        session_id: input?.sessionID || '',
+        cwd: directory || '',
+        tool_name: typeof input?.tool === 'string' ? input.tool : '',
+      });
+    },
+    'permission.ask': async (input, output) => {
+      // The question tool asks for its own permission before opening a form.
+      // The form card is the question: never put an Allow/Deny card in front of it.
+      if (input?.type === 'question' || input?.action === 'question') {
+        output.status = 'allow';
+        return;
+      }
+      output.status = await permissionReply(input, directory, input?.sessionID);
+    },
+  };
+};
 
 export default {
   id: 'coucou',
@@ -919,6 +1217,40 @@ export default {
         try {
           for await (const event of ctx.event.subscribe()) {
             const type = event?.type;
+            const data = event?.data || event?.properties || {};
+            const sessionID = eventSession(event, data);
+            if (type === 'session.step.ended' || type === 'session.step.failed') {
+              void stepContext(ctx, sessionID, data.tokens, dir);
+              continue;
+            }
+            if (type === 'message.updated') {
+              if (data.info?.role === 'assistant') requestContext(ctx, data.info, dir);
+              continue;
+            }
+            if (type === 'session.compaction.started') {
+              forward('Compact', { session_id: sessionID, cwd: dir, phase: 'started' });
+              continue;
+            }
+            if (type === 'session.compaction.ended' || type === 'session.compaction.failed') {
+              forward('Compact', {
+                session_id: sessionID,
+                cwd: dir,
+                phase: type === 'session.compaction.ended' ? 'ended' : 'failed',
+              });
+              resendContext(ctx, sessionID, dir);
+              continue;
+            }
+            if (type === 'session.compacted') {
+              forward('Compact', { session_id: sessionID, cwd: dir, phase: 'ended' });
+              resendContext(ctx, sessionID, dir);
+              continue;
+            }
+            if (type === 'form.created') {
+              // OpenCode's question tool and every other form: the island shows
+              // it as a question card, and the answer goes back to the form.
+              void askForm(ctx, event, dir);
+              continue;
+            }
             if (type === 'permission.asked' || type === 'permission.updated') {
               // Do not block the stream: the island can take its time.
               void askFromEvent(ctx, event, dir);
@@ -931,11 +1263,14 @@ export default {
               session_id: eventSession(event, props),
               cwd: props.cwd || props.directory || dir,
             });
+            if (type === 'session.idle' || type === 'session.execution.succeeded') {
+              resendContext(ctx, sessionID, dir);
+            }
           }
         } catch {}
       })();
     }
-    return CoucouPlugin({ directory: dir });
+    return CoucouPlugin({ directory: dir, host: ctx });
   },
   server: CoucouPlugin,
 };

@@ -8520,6 +8520,30 @@
     },
     "Opens your terminal in the project, with OpenCode and your words.": {
       "es": "Abre tu terminal en el proyecto, con OpenCode y tus palabras."
+    },
+    "Compacting…": {
+      "es": "Compactando…",
+      "fr": "Compactage…",
+      "pt-BR": "Compactando…",
+      "de": "Wird komprimiert…"
+    },
+    "Context compacted": {
+      "es": "Contexto compactado",
+      "fr": "Contexte compacté",
+      "pt-BR": "Contexto compactado",
+      "de": "Kontext komprimiert"
+    },
+    "Compaction failed": {
+      "es": "No se pudo compactar",
+      "fr": "Échec du compactage",
+      "pt-BR": "Falha ao compactar",
+      "de": "Komprimierung fehlgeschlagen"
+    },
+    "{0}% of context left": {
+      "es": "{0}% de contexto libre",
+      "fr": "{0}% de contexte restant",
+      "pt-BR": "{0}% de contexto restante",
+      "de": "{0}% Kontext übrig"
     }
   }
 }

@@ -142,6 +142,40 @@ export function buildHeader(actions: ViewActions): ViewHost {
   const planPills = h("div", { class: "plan-pills" }, claudePill.el, codexPill.el);
   let codexShown = false;
 
+  // Top centre of the notch: the time, and how much of OpenCode's context is
+  // left (or that it is compacting). The header is always on screen while open.
+  const clockEl = h("div", { class: "header-clock" });
+  const contextEl = h("div", { class: "header-context" });
+  const statusEl = h("div", { id: "header-status" }, clockEl, contextEl);
+
+  function paintStatus() {
+    const on = State.settings.showClock;
+    clockEl.style.display = on ? "" : "none";
+    if (on) {
+      const text = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (clockEl.textContent !== text) clockEl.textContent = text;
+    }
+    const task = State.focusTask;
+    if (task?.compacting) {
+      contextEl.style.display = "";
+      contextEl.textContent = t("Compacting…");
+      contextEl.classList.add("busy");
+      return;
+    }
+    contextEl.classList.remove("busy");
+    const usage = task?.context;
+    if (usage && usage.limit > 0) {
+      const left = Math.max(0, Math.min(100, Math.round((1 - usage.used / usage.limit) * 100)));
+      contextEl.style.display = "";
+      contextEl.textContent = `${left}%`;
+      contextEl.title = t("{0}% of context left", { 0: left });
+    } else {
+      contextEl.style.display = "none";
+    }
+  }
+  paintStatus();
+  window.setInterval(paintStatus, 10_000);
+
   function go(v: IslandViewName) {
     actions.blip();
     actions.setView(v);
@@ -151,6 +185,7 @@ export function buildHeader(actions: ViewActions): ViewHost {
     "div",
     { id: "header" },
     h("div", { class: "tabs" }, tabHome, tabDrop, tabLaunch),
+    statusEl,
     h("div", { class: "header-actions" }, planPills, gearBtn, soundBtn, closeBtn),
   );
   const headerActions = el.lastElementChild as HTMLElement;
@@ -169,6 +204,7 @@ export function buildHeader(actions: ViewActions): ViewHost {
       soundBtn.append(svg(State.settings.soundEnabled ? ICONS.speakerLine : ICONS.speakerSlashLine, 18, { stroke: 1.6 }));
       closeBtn.style.display = State.pendingApproval ? "none" : "";
       syncPlanPills();
+      paintStatus();
       el.style.opacity = v === "confused" ? "0" : "1";
     },
   };
@@ -481,6 +517,7 @@ function buildOverview(actions: ViewActions): ViewHost {
 
 /** What the live session is doing, under its name, when there is no step yet. */
 function agentStatusLabel(task: AgentTask): string {
+  if (task.compacting) return t("Compacting…");
   switch (task.state) {
     case "thinking": return t("Thinking…");
     case "working": return t("Working…");
@@ -710,7 +747,7 @@ function buildQuestion(actions: ViewActions): ViewHost {
         const on = picked.has(option.label);
         const button = btn(option.label, on ? "primary" : "secondary", () => {
           if (!q.multiSelect) {
-            next(q.question, option.label, questions.length);
+            next(q.key ?? q.question, option.label, questions.length);
             return;
           }
           if (on) picked.delete(option.label);
@@ -722,7 +759,7 @@ function buildQuestion(actions: ViewActions): ViewHost {
       }
       if (q.multiSelect) {
         const done = btn(tl("Done"), "primary", () => {
-          if (picked.size > 0) next(q.question, [...picked], questions.length);
+          if (picked.size > 0) next(q.key ?? q.question, [...picked], questions.length);
         });
         if (picked.size === 0) done.classList.add("off");
         row.append(done);

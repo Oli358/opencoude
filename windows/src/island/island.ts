@@ -1811,9 +1811,12 @@ export class Island {
     const droppedServices = new Set([
       "integration_resend", "integration_n8n", "integration_vercel", "integration_github",
     ]);
-    const before = State.settings.activeIntegrations.length;
     State.settings.activeIntegrations = State.settings.activeIntegrations.filter((id) => !droppedServices.has(id));
-    if (before !== State.settings.activeIntegrations.length) State.loadIntegrationTasks();
+    // Spotify is this fork's media pill: keep it whenever it was declared.
+    if (!State.settings.activeIntegrations.includes("integration_spotify")) {
+      State.settings.activeIntegrations.push("integration_spotify");
+    }
+    State.loadIntegrationTasks();
     State.notify();
     // ponytail: one timer for the life of the window; a minute is the clock's finest tick.
     this.clockTimer ??= window.setInterval(() => this.updateClock(), 10_000);

@@ -178,6 +178,10 @@ interface HookPayload {
   rate_limits?: unknown;
   /** SubagentStart / SubagentStop: "Explore", "general-purpose"…; "" for Claude Code's own helpers. */
   agent_type?: string;
+  /** Context: OpenCode's window, used vs limit. */
+  context?: { used: number; limit: number; compacted?: boolean };
+  /** Compact: "started" | "ended" | "failed". */
+  phase?: string;
 }
 
 const PROJECT_ALIASES: Record<string, string> = {
@@ -301,7 +305,12 @@ function askedQuestions(tool: string, input: Record<string, unknown>): AskedQues
       }));
     // A question cut short by the relay would be answered under the wrong text.
     if (!question || question.endsWith("…") || options.length < 2) return null;
-    out.push({ question, options, multiSelect: raw.multiSelect === true });
+    out.push({
+      question,
+      options,
+      multiSelect: raw.multiSelect === true || raw.multiple === true,
+      ...(typeof raw.key === "string" && raw.key ? { key: raw.key } : {}),
+    });
   }
   return out.length > 0 ? out : null;
 }
@@ -463,6 +472,39 @@ function handleHook(island: Island, payload: HookPayload) {
   if ((name === "SessionStart" || name === "UserPromptSubmit") && !payload.coucou_agent && cwd) Launch.remember(cwd);
 
   switch (name) {
+    case "Context": {
+      ensurePill();
+      const task = State.tasks.find((x) => x.id === agentId);
+      const ctx = payload.context;
+      if (task && ctx && Number.isFinite(ctx.used) && Number.isFinite(ctx.limit) && ctx.limit > 0) {
+        task.context = {
+          used: Math.max(0, ctx.used),
+          limit: Math.max(1, ctx.limit),
+          compacted: ctx.compacted === true,
+        };
+        State.notify();
+      }
+      break;
+    }
+
+    case "Compact": {
+      ensurePill();
+      const task = State.tasks.find((x) => x.id === agentId);
+      const phase = payload.phase;
+      if (phase === "started") {
+        if (task) task.compacting = true;
+        State.updateTask(agentId, "working");
+        State.appendStep(agentId, t("Compacting…"));
+        Sound.play("blip");
+      } else if (phase === "ended" || phase === "failed") {
+        if (task) task.compacting = false;
+        State.updateTask(agentId, "working");
+        State.appendStep(agentId, t(phase === "ended" ? "Context compacted" : "Compaction failed"));
+      }
+      State.notify();
+      break;
+    }
+
     case "SessionStart":
       ensurePill();
       if (!State.pendingApproval) State.setFocus(agentId);
@@ -480,6 +522,8 @@ function handleHook(island: Island, payload: HookPayload) {
       if (!State.pendingApproval) State.setFocus(agentId);
       supersedeStop();
       clearFinalLine(agentId);
+      const task = State.tasks.find((x) => x.id === agentId);
+      if (task) task.compacting = false;
       State.updateTask(agentId, "thinking");
       // The field is `prompt`; reading `message` meant this step was always blank.
       const asked = promptStep(payload.prompt ?? payload.message ?? "");
