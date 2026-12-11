@@ -35,7 +35,7 @@ export function closedDotColor(state: BotStateName): string {
     case "error":
       return "#F4505E"; // a turn failed
     case "working":
-      return "#3B9EFF";
+      return "#22D3EE"; // busy, but nothing is asked of you
     case "thinking":
       return "#A78BFA";
     case "searching":

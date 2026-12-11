@@ -11,8 +11,9 @@ borde superior de la pantalla, y para que su única integración de agentes sea
   ventana de 26×26 (fácil de pulsar) y el fondo de la isla es transparente.
 - **Color por estado**:
   - ámbar `#F5A524` — un permiso espera Allow/Deny (y `ratelimit`);
-  - azul `#3B9EFF` — el agente hace una pregunta (o está trabajando);
-  - verde `#34D399` — el turno terminó bien;
+  - azul `#3B9EFF` — el agente hace una pregunta;
+  - cian `#22D3EE` — está trabajando;
+  - verde `#34D399` — el turno terminó bien (se queda 2 min o hasta que abras);
   - rojo `#F4505E` — el turno falló;
   - violeta/índigo — pensando/buscando;
   - gris `#8E939C` — en reposo.
