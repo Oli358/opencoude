@@ -192,9 +192,7 @@ export const DEFAULT_SETTINGS: Settings = {
   closedIsland: "dot",
   islandAnchor: 0.5,
   absenceInterval: 180,
-  activeIntegrations: [
-    "integration_resend", "integration_n8n", "integration_vercel", "integration_github",
-  ],
+  activeIntegrations: [],
   mainPill: DEFAULT_MAIN_PILL,
   screen: "primary",
   autostart: false,

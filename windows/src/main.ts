@@ -194,6 +194,12 @@ async function main() {
   // What's new, once after an update: when the greeting is over, or a few
   // seconds in when there is no greeting (the card waits for a quiet island).
   const whatsNew = () => { if (AUTO_CARDS) void WhatsNew.launch(island); };
+  // Dragging the dot to another display updates `screen` in Rust: keep the
+  // island's copy in step so a later save does not move it back.
+  await onEvent<Settings>("settings-changed", (s) => {
+    State.settings = { ...State.settings, ...s };
+    island.applySettings();
+  });
   island.onGreetingDone = () => {
     checkRecap();
     whatsNew();

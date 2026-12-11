@@ -123,12 +123,11 @@ function stack(padLeft: number, padRight: number, ...children: Node[]): HTMLElem
 
 export function buildHeader(actions: ViewActions): ViewHost {
   const tabHome = h("button", { class: "tab", title: tl("Overview"), onclick: () => go("overview") }, svg(ICONS.house, 17));
-  const tabChat = h("button", { class: "tab", title: tl("Ask"), onclick: () => go("prompt") }, svg(ICONS.bubbleRound, 19));
   const tabDrop = h("button", { class: "tab", title: tl("Drop"), onclick: () => go("upload") }, svg(ICONS.plus, 16));
-  // A new Claude Code session, in a project, from here (Mac: the terminal tab).
+  // A new OpenCode session, in a project, from here (Mac: the terminal tab).
   const tabLaunch = h(
     "button",
-    { class: "tab", title: tl("New Claude Code session"), onclick: () => go("launch") },
+    { class: "tab", title: tl("New OpenCode session"), onclick: () => go("launch") },
     svg(ICONS.terminal, 17, { stroke: 1.7 }),
   );
 
@@ -151,7 +150,7 @@ export function buildHeader(actions: ViewActions): ViewHost {
   const el = h(
     "div",
     { id: "header" },
-    h("div", { class: "tabs" }, tabHome, tabChat, tabDrop, tabLaunch),
+    h("div", { class: "tabs" }, tabHome, tabDrop, tabLaunch),
     h("div", { class: "header-actions" }, planPills, gearBtn, soundBtn, closeBtn),
   );
   const headerActions = el.lastElementChild as HTMLElement;
@@ -161,7 +160,6 @@ export function buildHeader(actions: ViewActions): ViewHost {
     sync() {
       const v = State.view;
       tabHome.classList.toggle("on", v === "overview" || v === "empty");
-      tabChat.classList.toggle("on", v === "prompt");
       tabDrop.classList.toggle("on", v === "upload");
       tabLaunch.classList.toggle("on", v === "launch");
       gearBtn.classList.toggle("on", v === "settings");
@@ -326,6 +324,8 @@ function buildOverview(actions: ViewActions): ViewHost {
     },
     sync() {
       const task = State.focusTask;
+      // No service pills declared: Coucou's card takes the whole width.
+      el.classList.toggle("solo", State.settings.activeIntegrations.length === 0);
       if (task?.id !== lastFocus) {
         lastFocus = task?.id ?? null;
         detailOpen = false;
@@ -391,7 +391,10 @@ function buildOverview(actions: ViewActions): ViewHost {
             text: `${Math.min(task.stepIndex + 1, task.steps.length)}/${task.steps.length}`,
           }));
         }
-        ticker.sync(task);
+        if (State.approvalQueue.length > 0) {
+          who.append(h("span", { class: "queue-badge", text: `+${State.approvalQueue.length}` }));
+        }
+        ticker.sync(task, agentStatusLabel(task));
       } else if (task && task.id === SPOTIFY_ID) {
         // Its own card for every state: playing, idle, not installed.
         if (mode !== "spotify") {
@@ -476,6 +479,22 @@ function buildOverview(actions: ViewActions): ViewHost {
   };
 }
 
+/** What the live session is doing, under its name, when there is no step yet. */
+function agentStatusLabel(task: AgentTask): string {
+  switch (task.state) {
+    case "thinking": return t("Thinking…");
+    case "working": return t("Working…");
+    case "searching": return t("Searching…");
+    case "approval": return t("Waiting for permission…");
+    case "question": return t("Waiting for an answer…");
+    case "finished": return t("Finished");
+    case "error": return t("Error");
+    case "ratelimit": return t("Rate limited");
+    case "sleeping": return t("Idle");
+    default: return t("Ready");
+  }
+}
+
 /**
  * IntegrationCardView.agentSessionActive: a workspace tool or an agent — or
  * any other tagged agent — with something going on.
@@ -545,7 +564,7 @@ function buildEmpty(actions: ViewActions): ViewHost {
       h("div", { class: "sub", text: tl("Drop a file or window, or ask me anything.") }),
     ),
     h("div", { class: "grow" }),
-    btn(tl("Ask Claude"), "primary", () => actions.setView("prompt")),
+    btn(tl("New session"), "primary", () => actions.setView("launch")),
   );
   return { el: h("div", { class: "view" }, card(null, body)), sync() {} };
 }
@@ -660,7 +679,7 @@ function buildQuestion(actions: ViewActions): ViewHost {
       if (!questions) {
         who.append(agentWho(State.focusTask, t("is asking a question")));
         const task = State.focusTask;
-        title.textContent = (task && lastTextStep(task.steps)) ?? t("Claude needs an answer.");
+        title.textContent = (task && lastTextStep(task.steps)) ?? t("OpenCode needs an answer.");
         if (rowKey !== "terminal") {
           rowKey = "terminal";
           clear(row);
@@ -737,7 +756,7 @@ function buildError(actions: ViewActions): ViewHost {
       const task = State.focusTask;
       clear(who);
       // agentWho already shows an agent's name: its label is just the kind.
-      const whoLabel = task?.source === "n8n" ? "n8n" : task?.source === "agent" ? t("Agent") : "Claude Code";
+      const whoLabel = task?.source === "n8n" ? "n8n" : task?.source === "agent" ? t("Agent") : "OpenCode";
       who.append(agentWho(task, whoLabel));
       title.textContent = task?.source === "n8n" ? t("Workflow stopped.") : t("Session stopped on an error.");
       detail.textContent = (task && lastTextStep(task.steps)) ?? t("No detail available.");
@@ -761,7 +780,7 @@ function buildFinished(actions: ViewActions): ViewHost {
     sync() {
       clear(who);
       const agent = State.focusTask?.source === "agent";
-      who.append(agentWho(State.focusTask, agent ? t("finished") : t("Claude Code finished")));
+      who.append(agentWho(State.focusTask, agent ? t("finished") : t("OpenCode finished")));
       // The final message, else the last step that is not a diff (FinishedView).
       const task = State.focusTask;
       title.textContent = task?.finalLine || (task && lastTextStep(task.steps)) || t("Session finished");

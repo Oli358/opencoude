@@ -8478,6 +8478,48 @@
       "tr": "settings.json zaten doğru. Coucou, coucou-brain sunucusunu claude mcp remove ile Claude Code'dan kaldırır.",
       "ko": "settings.json은 이미 맞아요. Coucou가 claude mcp remove로 coucou-brain 서버를 Claude Code에서 빼요.",
       "ja": "settings.json はすでに正しい状態です。Coucou が claude mcp remove で coucou-brain サーバーを Claude Code から外します。"
+    },
+    "Thinking…": {
+      "es": "Pensando…"
+    },
+    "Working…": {
+      "es": "Trabajando…"
+    },
+    "Searching…": {
+      "es": "Buscando…"
+    },
+    "Waiting for permission…": {
+      "es": "Esperando permiso…"
+    },
+    "Waiting for an answer…": {
+      "es": "Esperando respuesta…"
+    },
+    "Finished": {
+      "es": "Terminado"
+    },
+    "Error": {
+      "es": "Error"
+    },
+    "Ready": {
+      "es": "Listo"
+    },
+    "Idle": {
+      "es": "En reposo"
+    },
+    "Rate limited": {
+      "es": "Límite alcanzado"
+    },
+    "Ask OpenCode": {
+      "es": "Preguntar a OpenCode"
+    },
+    "New OpenCode session": {
+      "es": "Nueva sesión de OpenCode"
+    },
+    "What should OpenCode do?": {
+      "es": "¿Qué debe hacer OpenCode?"
+    },
+    "Opens your terminal in the project, with OpenCode and your words.": {
+      "es": "Abre tu terminal en el proyecto, con OpenCode y tus palabras."
     }
   }
 }

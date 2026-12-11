@@ -192,16 +192,20 @@ fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, width: 
     // An older page sends no size: the wake strip, as before.
     let size = island::clamp_collapsed((width.unwrap_or(island::STRIP_W), height.unwrap_or(island::STRIP_H)));
     *shared.gate.collapsed_size.lock().unwrap() = size;
+    // The dot tab keeps the full transparent panel on screen and the cursor
+    // poll running: the poll decides click-through around the tab, and the
+    // window never moves or resizes when the island opens.
+    let dot_tab = collapsed && size.0 >= 30.0 && size.1 >= 18.0;
     // The poll stops first: a tick of it after this could make the closed
     // island click-through again (see spawn_cursor_poll).
-    if collapsed {
+    if collapsed && !dot_tab {
         shared.gate.set_active(false);
     }
     island::apply_geometry(&app, &pref, collapsed.then_some(size));
     // The closed island must always take the mouse, and a resize invalidates the flag.
     island::refresh_click_through(&app, &shared.gate);
-    shared.gate.set_active(!collapsed);
-    platform::set_pointer_watch(!collapsed);
+    shared.gate.set_active(!collapsed || dot_tab);
+    platform::set_pointer_watch(!collapsed || dot_tab);
 }
 
 /// The front end pushes the island shape; Rust decides click-through from it.

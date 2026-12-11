@@ -164,12 +164,7 @@ impl Default for Settings {
             open_on_hover: true,
             alerts_from_all_pills: false,
             absence_interval: 180.0,
-            active_integrations: vec![
-                "integration_resend".into(),
-                "integration_n8n".into(),
-                "integration_vercel".into(),
-                "integration_github".into(),
-            ],
+            active_integrations: vec![],
             main_pill: "agent_opencode".into(),
             screen: "primary".into(),
             autostart: false,

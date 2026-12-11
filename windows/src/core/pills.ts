@@ -96,7 +96,7 @@ export const PILL_CATALOG: readonly PillDefinition[] = [
     subtitle: N_("Integration"), source: "n8n", support: "yes", connect: key("n8n-api-key") },
   { id: "integration_vercel", name: "Vercel", color: "#7C5CFF", category: "service",
     subtitle: N_("Integration"), source: "n8n", support: "yes", connect: key("vercel-token") },
-  { id: "integration_github", name: "GitHub", color: "#F4505E", category: "service",
+  { id: "integration_github", name: "GitHub", color: "#FF3B30", category: "service",
     subtitle: N_("Integration"), source: "n8n", support: "yes", connect: key("github-token") },
   { id: "integration_gitlab", name: "GitLab", color: "#FC6D26", category: "service",
     subtitle: N_("Integration"), source: "n8n", support: "yes", connect: key("gitlab-token") },

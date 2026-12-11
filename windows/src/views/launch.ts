@@ -18,7 +18,7 @@ import type { ViewActions, ViewHost } from "./views";
 import { t, tl } from "../i18n/i18n";
 
 export function buildLaunch(actions: ViewActions): ViewHost {
-  const title = h("div", { class: "launch-title", text: tl("New Claude Code session") });
+  const title = h("div", { class: "launch-title", text: tl("New OpenCode session") });
   const projectLabel = h("span", { class: "launch-project-name" });
   const projectBtn = h(
     "button",
@@ -30,7 +30,7 @@ export function buildLaunch(actions: ViewActions): ViewHost {
   const input = h("input", {
     type: "text",
     class: "chat-input",
-    placeholder: t("What should Claude do?"),
+    placeholder: t("What should OpenCode do?"),
     spellcheck: "false",
   }) as HTMLInputElement;
   const send = h("button", { class: "send-btn launch-send" }, svg(ICONS.arrowUp, 11)) as HTMLButtonElement;
@@ -142,7 +142,7 @@ export function buildLaunch(actions: ViewActions): ViewHost {
     projectBtn.title = folder ?? "";
     projectBtn.classList.toggle("open", menuOpen);
     send.disabled = folder == null;
-    hint.textContent = failed ? t("Couldn't open the terminal in this folder.") : t("Opens your terminal in the project, with Claude Code and your words.");
+    hint.textContent = failed ? t("Couldn't open the terminal in this folder.") : t("Opens your terminal in the project, with OpenCode and your words.");
     hint.classList.toggle("is-failed", failed);
   }
 

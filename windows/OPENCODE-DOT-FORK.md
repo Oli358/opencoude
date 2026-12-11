@@ -10,20 +10,34 @@ borde superior de la pantalla, y para que su única integración de agentes sea
   del notch ni muestra la hora/Mochi. Queda un círculo de 12 px dentro de una
   ventana de 26×26 (fácil de pulsar) y el fondo de la isla es transparente.
 - **Color por estado**:
-  - ámbar `#F5A524` — un permiso espera Allow/Deny (y `ratelimit`);
-  - azul `#3B9EFF` — el agente hace una pregunta;
+  - morado `#A855F7` — un permiso o una pregunta esperan (doble parpadeo);
   - cian `#22D3EE` — está trabajando;
   - verde `#34D399` — el turno terminó bien (se queda 2 min o hasta que abras);
   - rojo `#F4505E` — el turno falló;
   - violeta/índigo — pensando/buscando;
   - gris `#8E939C` — en reposo.
-  Los estados que piden atención (permiso, pregunta, error) laten.
+  Los permisos y las preguntas hacen **dos parpadeos rápidos, una pausa y otra vez**.
 - **Abrir**: clic en el punto abre al instante; dejar el ratón encima **1 s**
   también abre. Si lo mueves fuera antes, se cancela. Ya no hay «peek» al pasar
-  el ratón.
-- **Arrastrar**: mantén pulsado el punto y muévelo; sigue al cursor por el
-  borde superior. Al soltarlo, la posición se guarda en `islandAnchor`
-  (0 = izquierda, 0.5 = centro, 1 = derecha) y se restaura al reiniciar.
+  el ratón. El punto se cierra **5 s después** de que el cursor salga de la isla
+  (o del punto), también si la isla se quedó abierta por un descuido.
+- **Sin salto al abrir**: la ventana es siempre el panel completo; la pestaña y
+  la tarjeta se dibujan dentro. La ventana no se mueve ni cambia de tamaño al
+  abrir/cerrar, así que el notch ya no «se teletransporta» a la izquierda.
+- **Arrastrar y monitores**: mantén pulsado el punto y muévelo; sigue al cursor,
+  puede cruzar al segundo monitor, y guarda `screen` + `islandAnchor` para el
+  siguiente arranque.
+- **Sin gorro**: Mochi se dibuja sin el conjunto estacional (el gorro de Navidad
+  de diciembre); la ropa se puede seguir eligiendo a mano en el armario.
+- **Varias sesiones**: cada sesión de OpenCode tiene su propia píldora (la
+  primera reutiliza la de OpenCode; las demás `agent_opencode_<id>`), con sus
+  pasos y su posición en la cola de permisos/preguntas. La tarjeta muestra
+  `+N` cuando hay peticiones en cola.
+- **Sin cajas de servicios**: Resend, n8n, Vercel y GitHub ya no ocupan la
+  tarjeta principal; la tarjeta de Coucou ocupa todo el ancho. Siguen
+  disponibles en Ajustes → Integraciones si algún día hacen falta.
+- **GitHub en rojo**: el color de su píldora es `#FF3B30`.
+- **Barra de cuenta atrás**: oculta (se rompía y a veces no desaparecía).
 - **Solo OpenCode**: desaparecen del catálogo Claude Code, Cursor,
   Antigravity, Codex, Gemini CLI, Copilot CLI, Muse Code, Amp y Hermes. La
   página Settings → Agents solo ofrece el plugin de OpenCode; los hooks de

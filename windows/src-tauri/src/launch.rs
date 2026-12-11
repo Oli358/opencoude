@@ -46,24 +46,16 @@ pub enum Origin {
 }
 
 impl Origin {
-    /// What comes between `claude` and the prompt.
+    /// OpenCode takes the prompt through `--prompt`; no extra flags.
     pub fn claude_flags(self) -> &'static str {
-        match self {
-            Origin::Island => "",
-            Origin::Phone => " --permission-mode default",
-        }
+        ""
     }
 
-    /// How the Linux shell names Claude Code. From a phone, `command claude`:
-    /// the program on $PATH, never an alias or a shell function from the
-    /// user's .bashrc or .zshrc, which could add a flag of its own (an alias
-    /// with --dangerously-skip-permissions, say). The island keeps `claude`,
-    /// as it ships today. Windows already skips them for both, with
-    /// Get-Command -CommandType Application.
+    /// The program the island starts: OpenCode, with or without `command`.
     pub fn shell_claude(self) -> &'static str {
         match self {
-            Origin::Island => "claude",
-            Origin::Phone => "command claude",
+            Origin::Island => "opencode",
+            Origin::Phone => "command opencode",
         }
     }
 }
@@ -98,7 +90,7 @@ pub fn sh_quote(s: &str) -> String {
 #[cfg_attr(windows, allow(dead_code))]
 pub fn shell_command(shell: &str, has_prompt: bool, origin: Origin) -> Vec<String> {
     let (claude, flags) = (origin.shell_claude(), origin.claude_flags());
-    let run = if has_prompt { format!(r#"{claude}{flags} "$COUCOU_PROMPT""#) } else { format!("{claude}{flags}") };
+    let run = if has_prompt { format!(r#"{claude}{flags} --prompt "$COUCOU_PROMPT""#) } else { format!("{claude}{flags}") };
     vec![shell.to_string(), "-lic".to_string(), format!("{run}; exec {} -l", sh_quote(shell))]
 }
 
@@ -179,14 +171,14 @@ pub fn windows_prompt(prompt: &str) -> String {
 /// but the file's path, which is ours, is spelled out.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn powershell_script(prompt_file: Option<&str>, origin: Origin) -> String {
-    let claude = format!("& (Get-Command claude -CommandType Application -TotalCount 1){}", origin.claude_flags());
+    let claude = format!("& opencode.cmd{}", origin.claude_flags());
     match prompt_file {
         None => claude,
         Some(file) => {
             let f = ps_quote(file);
             format!(
                 "$env:COUCOU_PROMPT = Get-Content -LiteralPath {f} -Raw -Encoding UTF8; \
-                 Remove-Item -LiteralPath {f}; {claude} $env:COUCOU_PROMPT"
+                 Remove-Item -LiteralPath {f}; {claude} --prompt $env:COUCOU_PROMPT"
             )
         }
     }

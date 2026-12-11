@@ -19,18 +19,18 @@ export const CLOSED_ISLANDS: readonly ClosedIsland[] = ["dot", "mochi", "time", 
  * edge, with the coloured activity dot inside it. The tab is the window's
  * size while folded, so it doubles as the hover / click target.
  */
-export const DOT_W = 38;
-export const DOT_H = 24;
-export const DOT_D = 12;
+export const DOT_W = 36;
+export const DOT_H = 18;
+export const DOT_D = 10;
 
 /** The dot's colour for a BotStateName: request, question, finished, working, error, idle. */
 export function closedDotColor(state: BotStateName): string {
   switch (state) {
     case "approval":
     case "ratelimit":
-      return "#F5A524"; // a permission waits for you
+      return "#A855F7"; // a permission waits for you: purple double blink
     case "question":
-      return "#3B9EFF"; // the agent asks something
+      return "#A855F7"; // the agent asks something: purple double blink
     case "finished":
       return "#34D399"; // a turn ended well
     case "error":

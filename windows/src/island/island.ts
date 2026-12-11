@@ -170,6 +170,9 @@ export class Island {
   /** The dot stays green for a while after a turn ends, until the island is opened. */
   private finishedUntil = 0;
 
+  /** Fallback close: 5 s after the pointer left an open island. */
+  private awayCloseTimer: number | null = null;
+
   /** The next reveal from hidden makes no peek (music starting, as on macOS). */
   private silentReveal = false;
 
@@ -444,11 +447,13 @@ export class Island {
   // ── FSM ─────────────────────────────────────────────────────────────────────
 
   private wireFsm() {
-    this.fsm.homeToPetitDelay = State.settings.autoCloseInterval;
+    this.fsm.homeToPetitDelay = 5;
     // This fork always rests on the activity dot: hover opens it after a
-    // second, click opens it at once, and the pointer leaving cancels.
+    // second, click opens it at once, and the pointer leaving closes it after
+    // five seconds.
     this.fsm.openOnHover = true;
     this.fsm.hoverOpenDelay = 1.0;
+    this.fsm.hoverCloseDelay = 5.0;
     this.fsm.onTransition = (from, to) => {
       // The greeting is over, however it ended: back to his desktop spot.
       if (from === "coucou" && to !== "coucou") this.desktop.launch();
@@ -526,6 +531,7 @@ export class Island {
     }
     // Folding all the way: fade the card, then swap to the black tab + dot.
     if (mode === "hidden") {
+      this.clearAwayClose();
       this.updateClosed();
       this.islandEl.classList.remove("dot-mode");
       this.islandEl.classList.add("folding");
@@ -543,6 +549,7 @@ export class Island {
         window.clearTimeout(this.foldTimer);
         this.foldTimer = null;
       }
+      if (mode !== "expanded") this.clearAwayClose();
       this.islandEl.classList.remove("folding");
       this.islandEl.classList.remove("dot-mode");
       this.updateClosed();
@@ -586,6 +593,8 @@ export class Island {
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
     State.lastActivity = performance.now();
+    // Now that the mode is expanded, the fallback close can arm.
+    this.armAwayClose();
     State.notify();
   }
 
@@ -618,6 +627,24 @@ export class Island {
     // back left it thinking the island was still open, and a click on the compact
     // island then did nothing — the island could never be reopened.
     this.fsm.forcePetit();
+  }
+
+  /** Five seconds after the pointer left an open island, close it (fallback). */
+  private armAwayClose() {
+    this.clearAwayClose();
+    if (State.mode !== "expanded" || State.isPinned || State.pendingApproval) return;
+    this.awayCloseTimer = window.setTimeout(() => {
+      this.awayCloseTimer = null;
+      if (State.mode === "expanded" && !State.isPinned && !State.pendingApproval && !this.wasInIsland) {
+        this.collapse();
+      }
+    }, 5000);
+  }
+
+  private clearAwayClose() {
+    if (this.awayCloseTimer == null) return;
+    window.clearTimeout(this.awayCloseTimer);
+    this.awayCloseTimer = null;
   }
 
   /** Alert from the hook server: open on this view. Pinned alerts never auto-close. */
@@ -1097,7 +1124,8 @@ export class Island {
     const color = closedDotColor(state);
     this.closedEl.classList.add("dot-only");
     this.closedEl.classList.remove("note");
-    this.closedEl.classList.toggle("alert", state === "approval" || state === "question" || state === "error");
+    this.closedEl.classList.toggle("alert", state === "error");
+    this.closedEl.classList.toggle("attention", state === "approval" || state === "question");
     this.closedEl.classList.toggle("on", shown);
     this.closedText.textContent = "";
     this.closedDot.style.display = "";
@@ -1331,6 +1359,9 @@ export class Island {
     if (!inIsland && wasIn) {
       this.fsm.mouseLeft();
     }
+    // Fallback for a missed leave: five seconds outside an open island closes it.
+    if (inIsland) this.clearAwayClose();
+    else if (State.mode === "expanded" && this.awayCloseTimer == null) this.armAwayClose();
 
     // Bot hover → love
     const overBot = State.mode === "expanded" && State.stateOverride == null && this.isBotHit(x, y);
@@ -1769,8 +1800,20 @@ export class Island {
     this.scheduleClosedLife();
     Sound.setEnabled(State.settings.soundEnabled);
     Sound.setVolume(State.settings.soundVolume);
-    this.fsm.homeToPetitDelay = State.settings.autoCloseInterval;
-    this.fsm.openOnHover = State.settings.openOnHover;
+    // This fork closes five seconds after the pointer leaves, and Mochi never
+    // wears a hat unless the user asks for one.
+    this.fsm.homeToPetitDelay = 5;
+    this.fsm.hoverCloseDelay = 5;
+    this.fsm.openOnHover = true;
+    State.settings.mochiOutfit = "none";
+    // The old default service boxes (Resend, n8n, Vercel, GitHub) are gone from
+    // the home card; their integrations stay available in Settings if wanted.
+    const droppedServices = new Set([
+      "integration_resend", "integration_n8n", "integration_vercel", "integration_github",
+    ]);
+    const before = State.settings.activeIntegrations.length;
+    State.settings.activeIntegrations = State.settings.activeIntegrations.filter((id) => !droppedServices.has(id));
+    if (before !== State.settings.activeIntegrations.length) State.loadIntegrationTasks();
     State.notify();
     // ponytail: one timer for the life of the window; a minute is the clock's finest tick.
     this.clockTimer ??= window.setInterval(() => this.updateClock(), 10_000);

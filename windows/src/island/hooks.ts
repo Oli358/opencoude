@@ -17,9 +17,6 @@ import { setClaudePlanUsage, storedClaudePlanUsage } from "../views/usage";
 import { N_, t } from "../i18n/i18n";
 import { Launch } from "../core/launch";
 
-const CLAUDE_ID = "integration_claude";
-const CURSOR_ID = "agent_cursor";
-
 /** Most requests waiting at once, the one on the card included (Mac ApprovalQueue.maxPending). */
 const MAX_PENDING = 5;
 
@@ -396,10 +393,20 @@ function handleHook(island: Island, payload: HookPayload) {
   // This fork integrates OpenCode only: ignore every other agent's events, and
   // Claude Code's own sessions (its hooks may still be installed from before).
   if (String(validAgent) !== "opencode") return;
-  const workspaceId = payload.term_editor === "cursor" ? CURSOR_ID : CLAUDE_ID;
-  const agentId = validAgent ? `agent_${validAgent}` : workspaceId;
-  const isExternalAgent = validAgent !== null;
   const sessionId = payload.session_id ?? "";
+  // One pill per OpenCode session: two sessions no longer overwrite each
+  // other's steps, and each carries its own request in the approval queue.
+  // The first session reuses the always-on OpenCode pill; later ones get pills
+  // of their own, and each session keeps the same pill for its whole life.
+  const sessionSlug = sessionId.replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase();
+  const existingPill = sessionId
+    ? State.tasks.find((t) => t.sessionId === sessionId && t.id.startsWith("agent_opencode"))
+    : null;
+  const mainPill = State.tasks.find((t) => t.id === "agent_opencode");
+  const mainFree = !!mainPill && !mainPill.sessionId && mainPill.state === "idle" && mainPill.steps.length === 0;
+  const agentId = existingPill?.id
+    ?? (sessionSlug && !mainFree ? `agent_opencode_${sessionSlug}` : "agent_opencode");
+  const isExternalAgent = true;
 
   /** The dot is this fork's notification surface: an alert only colours it. */
   const surface = (view: Parameters<Island["alert"]>[0], isAlert: boolean) => {
@@ -411,7 +418,10 @@ function handleHook(island: Island, payload: HookPayload) {
   /** Ensure the agent pill exists (no-op for Claude Code). */
   const ensurePill = () => {
     if (isExternalAgent) {
-      State.upsertExternalAgent(agentId, agentName(validAgent!), agentColor(validAgent!));
+      const label = validAgent === "opencode" && projectName !== "Session"
+        ? `OpenCode · ${projectName}`
+        : agentName(validAgent!);
+      State.upsertExternalAgent(agentId, label, agentColor(validAgent!));
       const t = State.tasks.find((x) => x.id === agentId);
       if (t && cwd) t.sessionCwd = cwd;
       if (t && sessionId) t.sessionId = sessionId;
@@ -455,6 +465,7 @@ function handleHook(island: Island, payload: HookPayload) {
   switch (name) {
     case "SessionStart":
       ensurePill();
+      if (!State.pendingApproval) State.setFocus(agentId);
       clearFinalLine(agentId);
       // Hermes through its gateway says where the session comes from.
       if (validAgent === "hermes" && payload.platform && payload.platform !== "cli") {
@@ -466,6 +477,7 @@ function handleHook(island: Island, payload: HookPayload) {
 
     case "UserPromptSubmit": {
       ensurePill();
+      if (!State.pendingApproval) State.setFocus(agentId);
       supersedeStop();
       clearFinalLine(agentId);
       State.updateTask(agentId, "thinking");

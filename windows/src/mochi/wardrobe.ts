@@ -19,7 +19,7 @@ export type OutfitSelection = (typeof OUTFIT_SELECTIONS)[number];
 /** What Mochi actually wears: a selection with "auto" resolved. */
 export type Outfit = Exclude<OutfitSelection, "auto">;
 
-export const DEFAULT_OUTFIT: OutfitSelection = "auto";
+export const DEFAULT_OUTFIT: OutfitSelection = "none";
 
 // ── User-visible strings ──────────────────────────────────────────────────────
 

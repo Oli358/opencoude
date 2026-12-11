@@ -132,6 +132,8 @@ export class Ticker {
   private displayIndex = -1;
   /** True once Claude has finished: the final message holds still. */
   private still = false;
+  /** The state label shown in the current row while there is no step yet. */
+  private status = "";
 
   /** `onDiffTap` receives the diff id of a clicked diff row. */
   constructor(onDiffTap?: (diffId: number) => void) {
@@ -157,8 +159,23 @@ export class Ticker {
     return this.startMs != null || this.queue.length > 0;
   }
 
-  sync(task: AgentTask | null) {
+  sync(task: AgentTask | null, status = "…") {
     const steps = task?.steps ?? [];
+    // No step yet: the row says what the session is doing, and follows the
+    // state (thinking → working → finished) as it changes.
+    if (steps.length === 0) {
+      if (this.status !== status || this.displayIndex >= 0) {
+        this.status = status;
+        this.queue = [];
+        this.startMs = null;
+        this.displayIndex = -1;
+        setText(this.a, "");
+        setText(this.b, status);
+        this.rest();
+      }
+      return;
+    }
+    this.status = status;
     // Where the newest step sits in the whole session, not in `steps`: that
     // list is capped at 20, and counting inside it made the ticker stop for
     // good at the twentieth step of a session.
@@ -177,8 +194,8 @@ export class Ticker {
       this.queue = [];
       this.startMs = null;
       this.displayIndex = newest;
-      setText(this.a, steps.at(-2) ?? "…");
-      setText(this.b, steps.at(-1) ?? "…");
+      setText(this.a, steps.at(-2) ?? "");
+      setText(this.b, steps.at(-1) ?? status);
       this.rest();
       return;
     }

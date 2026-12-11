@@ -449,7 +449,14 @@ pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: Option<(f64, f64)>
     let mp = *m.position();
     let ms = *m.size();
 
-    let (lw, lh) = collapsed.map(clamp_collapsed).unwrap_or((PANEL_W, PANEL_H));
+    let dot_tab = collapsed.is_some_and(|(w, h)| w >= 30.0 && h >= 18.0);
+    let (lw, lh) = if dot_tab {
+        // The resting tab lives inside the full panel: the window never
+        // resizes, so the notch cannot jump to the left when it opens.
+        (PANEL_W, PANEL_H)
+    } else {
+        collapsed.map(clamp_collapsed).unwrap_or((PANEL_W, PANEL_H))
+    };
     let pw = (lw * scale).round().max(1.0) as u32;
     let ph = (lh * scale).round().max(1.0) as u32;
     // The dot's remembered place along the top edge: 0 = left, 1 = right.
@@ -502,16 +509,34 @@ pub fn clamp_collapsed((w, h): (f64, f64)) -> (f64, f64) {
 }
 
 /// Follows the cursor while the dot is dragged: the dot's centre becomes the
-/// cursor's x on its display, and the remembered anchor follows it.
+/// cursor's x, and it can cross to another display. The remembered screen and
+/// anchor follow it, so the next launch puts it there.
 pub fn drag_to_cursor(app: &AppHandle) {
     let Some(shared) = app.try_state::<crate::Shared>() else { return };
-    let pref = shared.settings.lock().unwrap().screen.clone();
-    let Some(m) = target_monitor(app, &pref) else { return };
-    let Some((cx, _)) = cursor_physical() else { return };
+    let Some((cx, cy)) = cursor_physical() else { return };
+    let current = shared.settings.lock().unwrap().screen.clone();
+    let under = app
+        .available_monitors()
+        .ok()
+        .and_then(|monitors| monitors.into_iter().find(|m| monitor_contains(m, cx, cy)));
+    let Some(m) = under.or_else(|| target_monitor(app, &current)) else { return };
+    let key = describe(&m).key();
     let ms = *m.size();
     let mp = *m.position();
     let anchor = ((cx - mp.x as f64) / ms.width as f64).clamp(0.0, 1.0);
-    shared.settings.lock().unwrap().island_anchor = anchor;
+    let (pref, changed) = {
+        let mut s = shared.settings.lock().unwrap();
+        let changed = s.screen != key;
+        if changed {
+            s.screen = key;
+        }
+        s.island_anchor = anchor;
+        (s.screen.clone(), changed)
+    };
+    if changed {
+        let snapshot = shared.settings.lock().unwrap().clone();
+        let _ = app.emit("settings-changed", snapshot);
+    }
     let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
     let size = *shared.gate.collapsed_size.lock().unwrap();
     apply_geometry(app, &pref, collapsed.then_some(size));
