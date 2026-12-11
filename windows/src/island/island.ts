@@ -4,7 +4,7 @@
 import { Tracked, Spring, clamp } from "../core/anim";
 import { Bridge, IS_TAURI, onDragDrop, type DragDropPayload } from "../core/bridge";
 import {
-  CLOSED_BOT_D, DOT_SIZE, closedDotColor, closedIsland,
+  CLOSED_BOT_D, DOT_H, DOT_W, closedDotColor, closedIsland,
 } from "../core/closed";
 import {
   EXPANDED_CORNER, EXPANDED_W, NOTCH_W, PANEL_H, PANEL_W,
@@ -95,8 +95,6 @@ export class Island {
   private closedDot!: HTMLElement;
   private closedText!: HTMLElement;
   private closedKey = "";
-  /** Width of the closed island for what it shows now. */
-  private closedW = 120;
   /** Mochi's little life in the closed island: where he looks, and until when
    *  the loop runs for what he is doing (a blink, a glance). */
   private closedLook = { x: 0, y: 0 };
@@ -140,6 +138,8 @@ export class Island {
   // Rust starts the window at full size so the launch greeting has room.
   private collapsed = false;
   private collapseTimer: number | null = null;
+  /** Delays the black tab + dot until the card has faded out on close. */
+  private foldTimer: number | null = null;
   private wasInIsland = false;
   /** A reply is being typed in a card (WhatsApp): the island stays open. */
   private holdingOpen = false;
@@ -165,7 +165,7 @@ export class Island {
   private botPress: { x: number; y: number } | null = null;
 
   /** A press on the resting dot: moving it drags the dot along the top edge. */
-  private dotPress: { x: number; y: number; dragged: boolean } | null = null;
+  private dotPress: { x: number; y: number; screenX: number; dragged: boolean } | null = null;
 
   /** The dot stays green for a while after a turn ends, until the island is opened. */
   private finishedUntil = 0;
@@ -491,9 +491,9 @@ export class Island {
   startHidden() {
     State.mode = "hidden";
     this.islandEl.classList.add("dot-mode");
-    this.width.jump(DOT_SIZE);
-    this.height.jump(DOT_SIZE);
-    this.radius.jump(DOT_SIZE / 2);
+    this.width.jump(DOT_W);
+    this.height.jump(DOT_H);
+    this.radius.jump(DOT_H / 2);
     this.updateClosed();
     this.applyGeometry();
     this.collapsed = true;
@@ -524,11 +524,29 @@ export class Island {
       // nothing while hidden.
       UploadSeq.deactivate();
     }
-    // Folding all the way: the closed island's width for what it will show.
-    if (mode === "hidden") this.updateClosed();
-    else this.closedEl.classList.remove("on");
-    // Resting on the dot: the island itself draws no black shape.
-    this.islandEl.classList.toggle("dot-mode", mode === "hidden");
+    // Folding all the way: fade the card, then swap to the black tab + dot.
+    if (mode === "hidden") {
+      this.updateClosed();
+      this.islandEl.classList.remove("dot-mode");
+      this.islandEl.classList.add("folding");
+      this.closedEl.classList.remove("on");
+      if (this.foldTimer != null) window.clearTimeout(this.foldTimer);
+      this.foldTimer = window.setTimeout(() => {
+        this.foldTimer = null;
+        if (State.mode !== "hidden") return;
+        this.islandEl.classList.remove("folding");
+        this.islandEl.classList.add("dot-mode");
+        this.updateClosed();
+      }, 260);
+    } else {
+      if (this.foldTimer != null) {
+        window.clearTimeout(this.foldTimer);
+        this.foldTimer = null;
+      }
+      this.islandEl.classList.remove("folding");
+      this.islandEl.classList.remove("dot-mode");
+      this.updateClosed();
+    }
     this.scheduleClosedLife();
     this.updateWindowCollapsed();
     this.animateGeometry(modeOrder(mode) < modeOrder(prev));
@@ -924,7 +942,7 @@ export class Island {
 
   private targetSize(): { w: number; h: number; r: number } {
     if (State.mode === "hidden" && this.closedShows) {
-      return { w: DOT_SIZE, h: DOT_SIZE, r: DOT_SIZE / 2 };
+      return { w: DOT_W, h: DOT_H, r: DOT_H / 2 };
     }
     let { w, h } = islandSize(State.mode, State.view, State.chatHistory.length);
     // The clock and the plan pill side by side need more room than the compact
@@ -1062,7 +1080,7 @@ export class Island {
 
   /** Tells Rust the folded window's size: the dot itself, or none (the strip). */
   private sendCollapsedSize(force = false) {
-    const size = this.closedShows ? { w: DOT_SIZE, h: DOT_SIZE } : { w: 0, h: 0 };
+    const size = this.closedShows ? { w: DOT_W, h: DOT_H } : { w: 0, h: 0 };
     if (!force && size.w === this.collapsedTo.w && size.h === this.collapsedTo.h) return;
     this.collapsedTo = size;
     if (size.w > 0) void Bridge.setCollapsed(true, size.w, size.h);
@@ -1070,8 +1088,8 @@ export class Island {
   }
 
   /**
-   * The closed island is the activity dot: one round mark, coloured by what the
-   * agents are doing. No black notch and no text.
+   * The closed island is the activity dot: a small black tab at the top edge
+   * with one coloured mark in it, coloured by what the agents are doing.
    */
   private updateClosed() {
     const shown = State.mode === "hidden";
@@ -1089,13 +1107,6 @@ export class Island {
     const key = `dot|${color}`;
     if (key === this.closedKey) return;
     this.closedKey = key;
-    if (this.closedW !== DOT_SIZE) {
-      this.closedW = DOT_SIZE;
-      if (State.mode === "hidden") {
-        this.animateGeometry(DOT_SIZE < this.width.value);
-        if (this.collapsed) this.sendCollapsedSize();
-      }
-    }
   }
 
   /** The most urgent thing the dot has to say: question > approval > error > work > done. */
@@ -1152,7 +1163,13 @@ export class Island {
       // On the resting dot, a press may drag it along the top edge: the click
       // (open) fires on release when the pointer did not move.
       if (State.mode === "hidden") {
-        if (e.button === 0) this.dotPress = { x: e.clientX, y: e.clientY, dragged: false };
+        if (e.button === 0) {
+          this.dotPress = { x: e.clientX, y: e.clientY, screenX: e.screenX, dragged: false };
+          // The dot follows the cursor from Rust: the window is only 26 px,
+          // so waiting for DOM mousemoves outside it would lose the drag.
+          this.fsm.mouseLeft(); // a press is not a hover
+          void Bridge.startIslandDrag();
+        }
         return;
       }
       // Right-click on Mochi opens the wardrobe, and closes it again.
@@ -1187,10 +1204,7 @@ export class Island {
         if (!this.dotPress.dragged &&
             Math.hypot(e.clientX - this.dotPress.x, e.clientY - this.dotPress.y) > 4) {
           this.dotPress.dragged = true;
-          // A drag is not a hover: don't let the one-second timer open it.
-          this.fsm.mouseLeft();
         }
-        if (this.dotPress.dragged) void Bridge.dragIsland();
         return;
       }
       if (this.desktop.carrying) {
@@ -1213,12 +1227,12 @@ export class Island {
       if (this.dotPress) {
         const press = this.dotPress;
         this.dotPress = null;
-        if (press.dragged) {
-          void Bridge.endIslandDrag();
-        } else {
+        const moved = press.dragged || Math.abs(e.screenX - press.screenX) > 4;
+        if (!moved) {
           Sound.resume();
           this.fsm.click();
         }
+        // A drag was already saved by the Rust thread that followed the cursor.
         return;
       }
       this.botPress = null;

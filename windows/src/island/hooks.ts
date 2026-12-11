@@ -287,7 +287,12 @@ function approvalTarget(tool: string, input: Record<string, unknown>): string {
  * as options to pick from. Anything it cannot is left to the terminal.
  */
 function askedQuestions(tool: string, input: Record<string, unknown>): AskedQuestion[] | null {
-  if (tool !== "AskUserQuestion" || !Array.isArray(input.questions)) return null;
+  const name = tool.toLowerCase();
+  // Claude Code calls it AskUserQuestion; OpenCode's form tool arrives as
+  // ask_question (or question / <server>:question). Any of them is a question.
+  const isQuestionTool = name === "askuserquestion" || name === "question"
+    || name.endsWith("_question") || name.endsWith(":question");
+  if (!isQuestionTool || !Array.isArray(input.questions)) return null;
   const out: AskedQuestion[] = [];
   for (const raw of input.questions as Record<string, unknown>[]) {
     const question = typeof raw?.question === "string" ? raw.question : "";
@@ -633,10 +638,10 @@ function handleHook(island: Island, payload: HookPayload) {
       supersedeStop();
       const tool = payload.tool_name ?? "Tool";
       const input = payload.tool_input ?? {};
-      // Claude Code (including Claude Desktop) asking a question is not a permission to grant: the island
-      // shows the options and sends back the one that was picked.
-      const isClaude = !isExternalAgent || validAgent === "claude-desktop";
-      const questions = isClaude ? askedQuestions(tool, input) : null;
+      // Any agent's question tool (OpenCode's forms, Claude Code's
+      // AskUserQuestion) is not a permission to grant: the island shows the
+      // options and sends back the one that was picked.
+      const questions = askedQuestions(tool, input);
       const view = questions ? "question" : "approval";
 
       const info: ApprovalInfo = {

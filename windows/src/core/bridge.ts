@@ -226,9 +226,7 @@ export const Bridge = {
     call<void>("set_collapsed", { collapsed, width: width ?? null, height: height ?? null }),
 
   /** The resting dot is being dragged: follows the cursor along the top edge. */
-  dragIsland: () => call<void>("drag_island"),
-  /** The drag ended: remember where the dot was left. */
-  endIslandDrag: () => call<void>("end_island_drag"),
+  startIslandDrag: () => call<void>("start_island_drag"),
 
   /**
    * Pushes the island shape in window coordinates. Rust flips click-through from

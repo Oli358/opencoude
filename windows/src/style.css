@@ -87,6 +87,16 @@ body {
   box-shadow: none;
 }
 
+/* Closing: the card fades and the black shape shrinks into the tab. */
+#island.folding > :not(#island-closed) {
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+}
+
+#island.folding #island-closed {
+  opacity: 0 !important;
+}
+
 /* Nothing but the dot is drawn while folded: no leftover pills, clock or Mochi. */
 #island.dot-mode > :not(#island-closed) {
   opacity: 0 !important;
@@ -291,10 +301,15 @@ body {
   color: #1ed760;
 }
 
-/* The activity dot: the whole closed island. */
+/* The activity dot: a small black tab attached to the top edge, with the
+   coloured mark inside. The top corners are square so it blends with the edge;
+   the bottom rounds off into the wallpaper. */
 #island-closed.dot-only {
   padding: 0;
   gap: 0;
+  background: #000;
+  border-radius: 0 0 13px 13px;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45);
 }
 
 #island-closed.dot-only .text {

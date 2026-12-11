@@ -214,16 +214,19 @@ fn set_island_rect(app: AppHandle, shared: State<Shared>, x: f64, y: f64, width:
     }
 }
 
-/// The resting dot is being dragged along the top edge: follow the cursor.
+/// The resting dot is being dragged along the top edge: follow the cursor until
+/// the left button is released, then remember the place. Driven from Rust so
+/// the drag keeps working while the cursor is outside the tiny dot window.
 #[tauri::command]
-fn drag_island(app: AppHandle) {
-    island::drag_to_cursor(&app);
-}
-
-/// The dot was dropped: remember its place.
-#[tauri::command]
-fn end_island_drag(app: AppHandle) {
-    island::save_anchor(&app);
+fn start_island_drag(app: AppHandle) {
+    std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while platform::left_button_down() && std::time::Instant::now() < deadline {
+            island::drag_to_cursor(&app);
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+        island::save_anchor(&app);
+    });
 }
 
 #[tauri::command]
@@ -1130,8 +1133,7 @@ pub fn run() {
             set_system_languages,
             set_collapsed,
             set_island_rect,
-            drag_island,
-            end_island_drag,
+            start_island_drag,
             focus_window,
             grab_keyboard,
             reposition,

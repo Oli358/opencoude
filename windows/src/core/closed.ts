@@ -15,11 +15,12 @@ export type ClosedIsland = "dot" | "mochi" | "time" | "datetime" | "claude" | "m
 export const CLOSED_ISLANDS: readonly ClosedIsland[] = ["dot", "mochi", "time", "datetime", "claude", "music", "empty", "hidden"];
 
 /**
- * The activity dot this fork rests on: the whole closed island is a single
- * coloured dot, with no black shape around it. It is also the window's size
- * while folded, so it doubles as the hover / click target.
+ * The resting dot this fork lives on: a small black tab attached to the top
+ * edge, with the coloured activity dot inside it. The tab is the window's
+ * size while folded, so it doubles as the hover / click target.
  */
-export const DOT_SIZE = 26;
+export const DOT_W = 38;
+export const DOT_H = 24;
 export const DOT_D = 12;
 
 /** The dot's colour for a BotStateName: request, question, finished, working, error, idle. */
