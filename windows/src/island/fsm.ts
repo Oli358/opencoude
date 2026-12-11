@@ -120,12 +120,10 @@ export class IslandStateMachine {
     if (this.greetCollapse == null) this.scheduleGreetCollapse(this.greetAutoCollapseDelay);
   }
 
-  /** Non-alert work event: show compact from hidden. */
+  /** Non-alert work event: the dot changes colour, the island stays folded. */
   reveal() {
-    if (this.state !== "hidden") return;
-    this.cancelTimers();
-    this.transition("petit");
-    this.schedulePetitHide();
+    // This fork rests on the activity dot: a work event never pops the compact
+    // island. Only alerts (permissions/questions/errors) open it.
   }
 
   /**
@@ -146,11 +144,11 @@ export class IslandStateMachine {
     this.transition("home");
   }
 
-  /// Explicit close (OK button, Escape, an alert being answered).
+  /** Close the card/island: the fork folds all the way back to the dot. */
   forcePetit() {
     this.byHover = false;
     this.cancelTimers();
-    this.transition("petit");
+    this.transition("hidden");
   }
 
   forceHidden() {
@@ -183,7 +181,7 @@ export class IslandStateMachine {
       // An alert pinned while the countdown ran keeps the island open.
       if (this.state === "home" && !this.pinned) {
         this.byHover = false;
-        this.transition("petit");
+        this.transition("hidden");
       }
     }, ms);
   }
