@@ -1805,7 +1805,7 @@ export class Island {
     this.fsm.homeToPetitDelay = 5;
     this.fsm.hoverCloseDelay = 5;
     this.fsm.openOnHover = true;
-    State.settings.mochiOutfit = "none";
+    // The default is no hat (DEFAULT_OUTFIT); a wardrobe choice is respected.
     // The old default service boxes (Resend, n8n, Vercel, GitHub) are gone from
     // the home card; their integrations stay available in Settings if wanted.
     const droppedServices = new Set([
