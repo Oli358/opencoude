@@ -1,0 +1,38 @@
+Coucou — fork «punto OpenCode» (Windows)
+========================================
+
+Código fuente estable: C:\Users\olii\coucou-opencode-dot\windows
+Guía completa:          windows\OPENCODE-DOT-FORK.md
+
+Qué incluye
+-----------
+- Punto de actividad en el borde superior: pestaña negra de 36×18 con el punto
+  de color dentro. Al abrir/cerrar la ventana NO se mueve ni cambia de tamaño,
+  así que no hay salto a la izquierda.
+- Colores: gris reposo, violeta pensando, cian trabajando, verde terminado,
+  rojo error, morado permiso/pregunta (dos parpadeos rápidos y pausa).
+- Clic abre al instante; hover de 1 s abre; se cierra 5 s después de sacar el
+  ratón (también si se quedó abierta).
+- Arrastrable por el borde superior y entre monitores; guarda pantalla y ancla.
+- Mochi sin gorro estacional.
+- Varias sesiones de OpenCode: una píldora por sesión (la primera usa la de
+  OpenCode); cada una con sus pasos y su cola de permisos/preguntas. La tarjeta
+  muestra «+N» cuando hay peticiones en cola.
+- Tarjeta de Coucou a todo el ancho; fuera las cajas de Resend, n8n, Vercel y
+  GitHub de la portada (siguen en Ajustes → Integraciones). GitHub en rojo.
+- Barra de cuenta atrás oculta.
+- Plugin de OpenCode 2.5 instalado en:
+  %USERPROFILE%\.config\opencode\plugins\coucou.js
+
+Ejecutar
+--------
+  cd C:\Users\olii\coucou-opencode-dot\windows
+  npm install
+  npm run tauri dev
+
+Compilar instalador:
+  npm run pack
+
+La app que está corriendo ahora se lanzó desde:
+  C:\Users\olii\AppData\Local\Temp\opencode\coucou\windows
+y sigue viva hasta que se cierre el proceso o se apague el PC.

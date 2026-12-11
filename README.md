@@ -1,3 +1,7 @@
+> **openCOUde** — a personal Windows fork of Coucou, focused on OpenCode and on a
+> minimal “dot” resting UI. See [FORK.md](FORK.md). Not affiliated with the Coucou
+> project; the Coucou name, Mochi and the sounds are not MIT-licensed.
+
 <div align="center">
 
 <img src="NotchBuddy/Assets.xcassets/AppIcon.appiconset/icon_256x256.png" width="96" alt="Coucou icon">
