@@ -167,6 +167,9 @@ export class Island {
   /** A press on the resting dot: moving it drags the dot along the top edge. */
   private dotPress: { x: number; y: number; dragged: boolean } | null = null;
 
+  /** The dot stays green for a while after a turn ends, until the island is opened. */
+  private finishedUntil = 0;
+
   /** The next reveal from hidden makes no peek (music starting, as on macOS). */
   private silentReveal = false;
 
@@ -557,6 +560,8 @@ export class Island {
   expand(view: IslandViewName) {
     this.stopSequenceIfLeaving(view);
     if (view !== "overview") closePlanCard();
+    // Seeing the island acknowledges the green "finished" dot.
+    this.finishedUntil = 0;
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
@@ -1102,7 +1107,12 @@ export class Island {
     if (states.includes("working")) return "working";
     if (states.includes("thinking")) return "thinking";
     if (states.includes("searching")) return "searching";
-    if (states.includes("finished")) return "finished";
+    if (states.includes("finished")) {
+      this.finishedUntil = performance.now() + 120_000;
+      return "finished";
+    }
+    // A turn that just ended stays green until the user opens the island.
+    if (performance.now() < this.finishedUntil) return "finished";
     return "idle";
   }
 

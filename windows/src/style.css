@@ -87,6 +87,12 @@ body {
   box-shadow: none;
 }
 
+/* Nothing but the dot is drawn while folded: no leftover pills, clock or Mochi. */
+#island.dot-mode > :not(#island-closed) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 #island-clip {
   position: absolute;
   inset: 0;
