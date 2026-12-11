@@ -1,4 +1,4 @@
-> **openCOUde** — a personal Windows fork of Coucou, focused on OpenCode and on a
+> **opencoude** — a personal Windows fork of Coucou, focused on OpenCode and on a
 > minimal “dot” resting UI. See [FORK.md](FORK.md). Not affiliated with the Coucou
 > project; the Coucou name, Mochi and the sounds are not MIT-licensed.
 

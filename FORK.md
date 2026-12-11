@@ -1,4 +1,4 @@
-# openCOUde
+# opencoude
 
 A personal, experimental **Windows fork of [Coucou](https://github.com/Louis-CFM/coucou)**
 focused on **OpenCode 2.5** and on a minimal resting UI: a small black tab attached
