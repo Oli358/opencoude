@@ -1101,6 +1101,22 @@ async function stepContext(host, sessionID, tokens, dir) {
   }
 }
 
+/** Last resort when no step-ended event arrives: the session's own context. */
+async function fetchContext(host, sessionID, dir) {
+  try {
+    const result = await host?.session?.context?.({ sessionID });
+    const list = result?.data || result;
+    const messages = Array.isArray(list) ? list : [];
+    const last = [...messages].reverse().find((m) => m?.role === 'assistant' && m?.tokens);
+    if (last) {
+      LAST_CONTEXT.set(sessionID, last);
+      await stepContext(host, sessionID, last.tokens, dir);
+      return;
+    }
+  } catch {}
+  resendContext(host, sessionID, dir);
+}
+
 /** OpenCode 2.5 asks through the event stream; reply with the island's decision. */
 async function askFromEvent(ctx, event, dir) {
   const props = event?.properties || {};
@@ -1144,12 +1160,12 @@ export const CoucouPlugin = async (ctx = {}) => {
           cwd: directory,
           phase: event.type === 'session.compaction.ended' ? 'ended' : 'failed',
         });
-        resendContext(host, session, directory);
+        fetchContext(host, session, directory);
         return;
       }
       if (event?.type === 'session.compacted') {
         forward('Compact', { session_id: session, cwd: directory, phase: 'ended' });
-        resendContext(host, session, directory);
+        fetchContext(host, session, directory);
         return;
       }
       const hook_event_name = EVENT_MAP[event?.type];
@@ -1159,7 +1175,7 @@ export const CoucouPlugin = async (ctx = {}) => {
         cwd: props.cwd || props.directory || directory || '',
       });
       if (event?.type === 'session.idle' || event?.type === 'session.execution.succeeded') {
-        resendContext(host, session, directory);
+        fetchContext(host, session, directory);
       }
     },
     'tool.execute.before': async (input, output) => {
@@ -1237,12 +1253,12 @@ export default {
                 cwd: dir,
                 phase: type === 'session.compaction.ended' ? 'ended' : 'failed',
               });
-              resendContext(ctx, sessionID, dir);
+              fetchContext(ctx, sessionID, dir);
               continue;
             }
             if (type === 'session.compacted') {
               forward('Compact', { session_id: sessionID, cwd: dir, phase: 'ended' });
-              resendContext(ctx, sessionID, dir);
+              fetchContext(ctx, sessionID, dir);
               continue;
             }
             if (type === 'form.created') {
@@ -1264,7 +1280,7 @@ export default {
               cwd: props.cwd || props.directory || dir,
             });
             if (type === 'session.idle' || type === 'session.execution.succeeded') {
-              resendContext(ctx, sessionID, dir);
+              fetchContext(ctx, sessionID, dir);
             }
           }
         } catch {}
