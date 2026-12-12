@@ -449,6 +449,21 @@ body {
   color: var(--ink);
 }
 
+/* Spotify's own tab: green note, green-tinted pill when it is the open card. */
+.tab.spotify-tab {
+  color: #1db954;
+}
+
+.tab.spotify-tab:hover {
+  background: rgba(29, 185, 84, 0.14);
+  color: #1ed760;
+}
+
+.tab.spotify-tab.on {
+  background: rgba(29, 185, 84, 0.2);
+  color: #1ed760;
+}
+
 .header-actions {
   margin-left: auto;
   display: flex;

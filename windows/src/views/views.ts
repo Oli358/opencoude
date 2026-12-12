@@ -24,7 +24,7 @@ import { buildWardrobe } from "./wardrobe";
 import { buildUpdate } from "./update";
 import { buildWhatsNew } from "./whatsnew";
 import { buildLaunch } from "./launch";
-import { buildSpotifyCard, buildSpotifyPill, type SpotifyPillHost } from "./spotify";
+import { buildSpotifyCard } from "./spotify";
 import { SPOTIFY_ID } from "../core/spotify";
 import { buildWhatsAppCard } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
@@ -130,6 +130,21 @@ export function buildHeader(actions: ViewActions): ViewHost {
     { class: "tab", title: tl("New OpenCode session"), onclick: () => go("launch") },
     svg(ICONS.terminal, 17, { stroke: 1.7 }),
   );
+  // Spotify is a tab like Home/Drop/OpenCode, not a pill in the right column.
+  // It opens its own card and leaves the OpenCode card the whole width.
+  const tabSpotify = h(
+    "button",
+    {
+      class: "tab spotify-tab",
+      title: tl("Spotify"),
+      onclick: () => {
+        actions.blip();
+        State.setFocus(SPOTIFY_ID);
+        actions.setView("overview");
+      },
+    },
+    svg(ICONS.musicNote, 17),
+  );
 
   const gearBtn = h("button", { title: tl("Settings"), onclick: () => go("settings") }, svg(ICONS.gearLine, 18, { stroke: 1.6 }));
   const soundBtn = h("button", { title: tl("Mute"), onclick: () => actions.toggleSound() }, svg(ICONS.speakerLine, 18, { stroke: 1.6 }));
@@ -184,7 +199,7 @@ export function buildHeader(actions: ViewActions): ViewHost {
   const el = h(
     "div",
     { id: "header" },
-    h("div", { class: "tabs" }, tabHome, tabDrop, tabLaunch),
+    h("div", { class: "tabs" }, tabHome, tabDrop, tabLaunch, tabSpotify),
     statusEl,
     h("div", { class: "header-actions" }, planPills, gearBtn, soundBtn, closeBtn),
   );
@@ -197,6 +212,8 @@ export function buildHeader(actions: ViewActions): ViewHost {
       tabHome.classList.toggle("on", v === "overview" || v === "empty");
       tabDrop.classList.toggle("on", v === "upload");
       tabLaunch.classList.toggle("on", v === "launch");
+      tabSpotify.classList.toggle("on", v === "overview" && State.focusTask?.id === SPOTIFY_ID);
+      tabSpotify.style.display = State.tasks.some((t) => t.id === SPOTIFY_ID) ? "" : "none";
       gearBtn.classList.toggle("on", v === "settings");
       clear(gearBtn);
       gearBtn.append(v === "settings" ? svg(ICONS.gearFill, 18) : svg(ICONS.gearLine, 18, { stroke: 1.6 }));
@@ -255,10 +272,9 @@ function buildOverview(actions: ViewActions): ViewHost {
   // Opened from a plan pill in the header: stands in for the left card.
   const plan = new PlanCard();
   let planTimer: number | null = null;
-  // Spotify's card and pill are kept and updated in place: the progress bar
-  // runs on, and a slider being dragged must not be rebuilt under the pointer.
+  // Spotify's card is kept and updated in place: the progress bar runs on,
+  // and a slider being dragged must not be rebuilt under the pointer.
   const spotifyCard = buildSpotifyCard();
-  let spotifyPill: SpotifyPillHost | null = null;
   // WhatsApp's card too: its reply field keeps the draft and the keyboard while messages arrive.
   // Mail's card too (classic Outlook): the search field keeps its text and the keyboard.
   const mailCard = buildMailCard({ keyboard: (on) => actions.keyboard(on) });
@@ -360,8 +376,9 @@ function buildOverview(actions: ViewActions): ViewHost {
     },
     sync() {
       const task = State.focusTask;
-      // No service pills declared: Coucou's card takes the whole width.
-      el.classList.toggle("solo", State.settings.activeIntegrations.length === 0);
+      // No pill of its own: Spotify is a tab, so the focused card can take the
+      // whole width whenever Spotify is the only thing that would sit beside it.
+      el.classList.toggle("solo", State.otherTasks.every((t) => t.id === SPOTIFY_ID));
       if (task?.id !== lastFocus) {
         lastFocus = task?.id ?? null;
         detailOpen = false;
@@ -489,18 +506,16 @@ function buildOverview(actions: ViewActions): ViewHost {
       highlightRow(rows, State.cardSelection, State.cardSelection !== shownSelection);
       shownSelection = State.cardSelection;
 
-      const others = State.otherTasks.slice(0, 4);
+      // Spotify lives in the header now, not as a pill: it never takes the
+      // right column, so OpenCode's card gets the whole width when it is alone.
+      const others = State.otherTasks.filter((t) => t.id !== SPOTIFY_ID).slice(0, 4);
       const pillKey = others.map((t) => `${t.id}:${t.color}:${t.pillBadge ?? ""}`).join("|");
       if (pillKey !== pillIds) {
         pillIds = pillKey;
         clear(pills);
-        spotifyPill = null;
         yandexMusicPill = null;
         for (const t of others) {
-          if (t.id === SPOTIFY_ID) {
-            spotifyPill = buildSpotifyPill(t, () => actions.setFocus(t.id));
-            pills.append(spotifyPill.el);
-          } else if (t.id === YANDEX_MUSIC_ID) {
+          if (t.id === YANDEX_MUSIC_ID) {
             yandexMusicPill = buildYandexMusicPill(t, () => actions.setFocus(t.id));
             pills.append(yandexMusicPill.el);
           } else {
@@ -509,7 +524,6 @@ function buildOverview(actions: ViewActions): ViewHost {
         }
         pruneMiniBots();
       }
-      spotifyPill?.sync();
       yandexMusicPill?.sync();
     },
   };

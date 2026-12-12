@@ -412,7 +412,10 @@ function handleHook(island: Island, payload: HookPayload) {
     ? State.tasks.find((t) => t.sessionId === sessionId && t.id.startsWith("agent_opencode"))
     : null;
   const mainPill = State.tasks.find((t) => t.id === "agent_opencode");
-  const mainFree = !!mainPill && !mainPill.sessionId && mainPill.state === "idle" && mainPill.steps.length === 0;
+  // The always-on pill belongs to the first session that speaks. Steps left in
+  // it (from before a reload) must not push the live session into a second
+  // pill: only a real sessionId means it is already someone else's.
+  const mainFree = !!mainPill && !mainPill.sessionId;
   const agentId = existingPill?.id
     ?? (sessionSlug && !mainFree ? `agent_opencode_${sessionSlug}` : "agent_opencode");
   const isExternalAgent = true;
@@ -597,8 +600,17 @@ function handleHook(island: Island, payload: HookPayload) {
       const finalText = toOneLine(payload.last_assistant_message ?? payload.message ?? "");
       if (finalText) {
         State.appendStep(agentId, finalText);
-        const t = State.tasks.find((x) => x.id === agentId);
-        if (t) t.finalLine = finalText;
+        const task = State.tasks.find((x) => x.id === agentId);
+        if (task) task.finalLine = finalText;
+      } else if (validAgent === "opencode") {
+        // OpenCode's Stop carries no last words. Without a final line the ticker
+        // keeps the last tool step ("Trabajando…") as if the turn were still on.
+        const label = t("Finished");
+        const task = State.tasks.find((x) => x.id === agentId);
+        if (task) {
+          if (task.steps.at(-1) !== label) State.appendStep(agentId, label);
+          task.finalLine = label;
+        }
       }
       Sound.play("finish");
       // A card waiting for an answer is never covered by another alert.
